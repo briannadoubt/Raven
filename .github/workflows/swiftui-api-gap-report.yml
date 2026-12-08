@@ -24,7 +24,6 @@ jobs:
           xcodebuild -version
           swift --version
           xcrun --find swift-api-digester
-          xcrun swift-api-digester -help >/dev/null
 
       - name: Generate report artifacts
         run: |
