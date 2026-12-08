@@ -17,7 +17,7 @@ Open http://localhost:8788/. To deploy, serve the contents of `.raven/universal-
 
 ## Browser checks
 
-With port 8788 free, run the following after building. Playwright serves the static bundle for each run. It exercises text input, programmatic focus, typed navigation, editing, and browser history at desktop and phone widths. Tasks live in memory for the current session.
+With port 8788 free, run the following after building. Playwright serves the static bundle for each run. It exercises text input, programmatic focus, typed navigation, editing, and browser history at desktop and phone widths. The board name is editable in a sheet and persists across reloads through AppStorage. Tasks live in memory for the current session.
 
 ```sh
 cd Tests/Browser

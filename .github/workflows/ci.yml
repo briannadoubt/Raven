@@ -66,3 +66,9 @@ jobs:
           npx playwright install --with-deps chromium webkit
           npm test -- --workers=1
           RAVEN_BROWSER_ENGINE=webkit npm test -- --workers=1
+      - name: Upload the tested static site
+        uses: actions/upload-artifact@v4
+        with:
+          name: universal-todo-site
+          path: .raven/universal-todo/
+          if-no-files-found: error

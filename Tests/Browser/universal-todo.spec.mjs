@@ -33,3 +33,17 @@ test("existing Universal Todo renders and navigates without changing its SwiftUI
     await expect(page.getByText("Theme proof task ✓")).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("todo-theme.png"), scale: "css" });
 });
+
+test("saving a sheet dismisses it and the board name survives reload", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Rename board" }).click();
+    const sheet = page.getByRole("dialog");
+    const field = sheet.getByRole("textbox", { name: "Board name" });
+    await expect(field).toHaveValue("Universal Todo");
+    await field.fill("Weekend errands");
+    await sheet.getByRole("button", { name: "Save name" }).click();
+    await expect(sheet).toBeHidden();
+    await expect(page.getByText("Weekend errands", { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByText("Weekend errands", { exact: true })).toBeVisible();
+});

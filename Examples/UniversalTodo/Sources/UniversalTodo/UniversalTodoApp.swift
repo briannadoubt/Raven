@@ -14,6 +14,8 @@ struct TodoBoard: View {
         Todo(id: 1, title: "Sketch the layout"), Todo(id: 2, title: "Test the interaction"),
         Todo(id: 3, title: "Ship the demo")
     ]
+    @AppStorage("universal-todo.board-name") private var boardName = "Universal Todo"
+    @State private var editingName = false
     @State private var nextID = 4
     @State private var draft = ""
     @State private var path: [Int] = []
@@ -25,7 +27,11 @@ struct TodoBoard: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("Universal Todo").font(.largeTitle.weight(.bold))
+                    Text(boardName).font(.largeTitle.weight(.bold))
+                    Button("Rename board") { editingName = true }
+                        .sheet(isPresented: $editingName) {
+                            BoardNameEditor(name: boardName) { boardName = $0 }
+                        }
                     Text("ONE VIEW · TWO RUNTIMES").font(.caption.weight(.bold))
                     HStack {
                         TextField("New task", text: $draft)
@@ -93,5 +99,31 @@ private struct TodoRow: View {
             Button(task.title, action: open).accessibilityIdentifier("todo-open-\(task.id)")
         }
         .padding(12)
+    }
+}
+
+private struct BoardNameEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    let save: @MainActor (String) -> Void
+
+    init(name: String, save: @escaping @MainActor (String) -> Void) {
+        _name = State(initialValue: name)
+        self.save = save
+    }
+
+    var body: some View {
+        VStack {
+            TextField("Board name", text: $name)
+            Button("Save name") {
+                Task { @MainActor in
+                    await Task.yield()
+                    save(name)
+                    dismiss()
+                }
+            }
+            .disabled(name.isEmpty)
+        }
+        .padding()
     }
 }
