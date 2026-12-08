@@ -41,9 +41,11 @@ swift test
 
 ### Run a real example app
 
+Install the matching Swift.org 6.4.2 toolchain and WASI SDK using the [browser quick start](Examples/UniversalTodo/README.md).
+
 ```bash
-cd Examples/TodoApp
-raven dev
+swift build --product raven
+.build/debug/raven dev --input Examples/UniversalTodo
 ```
 
 Open `http://localhost:3000`.
@@ -85,8 +87,8 @@ swift test
 ### 2) Run a real example app
 
 ```bash
-cd Examples/TodoApp
-raven dev
+swift build --product raven
+.build/debug/raven dev --input Examples/UniversalTodo
 ```
 
 Open `http://localhost:3000`.
@@ -95,7 +97,7 @@ Open `http://localhost:3000`.
 
 ```bash
 cd Examples/TodoApp
-swift build --swift-sdk swift-6.2.3-RELEASE_wasm
+swift build --swift-sdk swift-6.4.2-RELEASE_wasm
 ```
 
 ## What Works Today

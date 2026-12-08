@@ -67,6 +67,7 @@ let package = Package(
                 "RavenAssetSupport",
                 "RavenPreviewMacros",
                 .target(name: "CoreTransferable", condition: .when(platforms: [.wasi])),
+                .target(name: "UniformTypeIdentifiers", condition: .when(platforms: [.wasi, .linux])),
                 .product(name: "JavaScriptKit", package: "JavaScriptKit"),
                 .product(name: "JavaScriptEventLoop", package: "JavaScriptKit")
             ],
