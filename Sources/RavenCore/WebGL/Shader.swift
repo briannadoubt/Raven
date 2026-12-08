@@ -1,6 +1,5 @@
 import Foundation
 import JavaScriptKit
-import JavaScriptEventLoop
 
 /// Represents a compiled WebGL shader (vertex or fragment).
 ///

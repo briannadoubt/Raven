@@ -17,7 +17,7 @@ let package = Package(
         // `import Accessibility` after adding only the `Raven` product.
         .library(
             name: "Raven",
-            targets: ["SwiftUI", "Accessibility", "TipKit", "CoreTransferable", "UniformTypeIdentifiers"]
+            targets: ["SwiftUI", "Accessibility", "TipKit"]
         ),
         // Optional standalone TipKit shim product for apps that depend on TipKit explicitly.
         .library(
@@ -36,6 +36,7 @@ let package = Package(
         )
     ],
     dependencies: [
+        .package(path: "Packages/RavenWebTransfer"),
         // JavaScriptKit for WASM/JavaScript interop
         .package(url: "https://github.com/swiftwasm/JavaScriptKit.git", exact: "0.62.0"),
         // ArgumentParser for CLI
@@ -58,18 +59,15 @@ let package = Package(
             path: "Sources/RavenAssetSupport"
         ),
 
-        .target(name: "UniformTypeIdentifiers"),
-        .target(name: "CoreTransferable", dependencies: ["UniformTypeIdentifiers"]),
         // Core Raven library with SwiftUI API (views, modifiers, VDOM, state).
         .target(
             name: "RavenCore",
             dependencies: [
                 "RavenAssetSupport",
                 "RavenPreviewMacros",
-                .target(name: "CoreTransferable", condition: .when(platforms: [.wasi])),
-                .target(name: "UniformTypeIdentifiers", condition: .when(platforms: [.wasi, .linux])),
-                .product(name: "JavaScriptKit", package: "JavaScriptKit"),
-                .product(name: "JavaScriptEventLoop", package: "JavaScriptKit")
+                .product(name: "CoreTransferable", package: "RavenWebTransfer", condition: .when(platforms: [.wasi])),
+                .product(name: "UniformTypeIdentifiers", package: "RavenWebTransfer", condition: .when(platforms: [.wasi, .linux])),
+                .product(name: "JavaScriptKit", package: "JavaScriptKit")
             ],
             path: "Sources/RavenCore",
             exclude: [
@@ -145,7 +143,7 @@ let package = Package(
             dependencies: [
                 "RavenCore",
                 .product(name: "JavaScriptKit", package: "JavaScriptKit"),
-                .product(name: "JavaScriptEventLoop", package: "JavaScriptKit")
+                .product(name: "JavaScriptEventLoop", package: "JavaScriptKit", condition: .when(platforms: [.wasi]))
             ],
             path: "Sources/RavenRuntime",
             swiftSettings: []

@@ -1,5 +1,7 @@
 import JavaScriptKit
+#if os(WASI)
 import JavaScriptEventLoop
+#endif
 import RavenCore
 import Foundation
 
@@ -327,7 +329,9 @@ extension App {
     /// }
     /// ```
     public static func main() {
+        #if os(WASI)
         JavaScriptEventLoop.installGlobalExecutor()
+        #endif
         AppRuntime.shared.run(app: Self())
     }
 }
