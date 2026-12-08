@@ -13,7 +13,7 @@ let package = Package(
     ],
     dependencies: [
         // Local dependency on Raven
-        .package(path: "../../")
+        .package(name: "Raven", path: "../..")
     ],
     targets: [
         .executableTarget(

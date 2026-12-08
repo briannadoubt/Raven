@@ -31,10 +31,7 @@ public struct AutomaticLabelStyle: LabelStyle {
     public init() {}
 
     @MainActor public func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 8) {
-            configuration.icon
-            configuration.title
-        }
+        _InlineLabel(configuration: configuration)
     }
 }
 
@@ -43,10 +40,7 @@ public struct DefaultLabelStyle: LabelStyle {
     public init() {}
 
     @MainActor public func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 8) {
-            configuration.icon
-            configuration.title
-        }
+        _InlineLabel(configuration: configuration)
     }
 }
 
@@ -73,10 +67,7 @@ public struct TitleAndIconLabelStyle: LabelStyle {
     public init() {}
 
     @MainActor public func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 8) {
-            configuration.icon
-            configuration.title
-        }
+        _InlineLabel(configuration: configuration)
     }
 }
 
@@ -130,5 +121,27 @@ extension View {
     /// Sets the style for labels within this view.
     @MainActor public func labelStyle(_ style: some LabelStyle) -> some View {
         environment(\.labelStyle, style)
+    }
+}
+
+// Natural sizing is important when a label is the only child of an
+// intrinsically sized control, such as a toolbar button.
+private struct _InlineLabel: View, PrimitiveView, _CoordinatorRenderable {
+    typealias Body = Never
+    let configuration: LabelStyleConfiguration
+
+    @MainActor func toVNode() -> VNode {
+        VNode.element("span", props: [
+            "display": .style(name: "display", value: "inline-flex"),
+            "align-items": .style(name: "align-items", value: "center"),
+            "gap": .style(name: "gap", value: "8px"),
+        ])
+    }
+
+    @MainActor func _render(with context: any _RenderContext) -> VNode {
+        VNode.element("span", props: toVNode().props, children: [
+            context.renderChild(configuration.icon),
+            context.renderChild(configuration.title),
+        ])
     }
 }

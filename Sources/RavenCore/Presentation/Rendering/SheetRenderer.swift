@@ -1,4 +1,5 @@
 import Foundation
+import JavaScriptKit
 
 /// Renders sheet presentations as HTML5 dialog elements.
 ///
@@ -38,14 +39,6 @@ import Foundation
 /// - Programmatic dismiss
 @MainActor
 public struct SheetRenderer: Sendable {
-    // MARK: - Constants
-
-    /// Default maximum height as percentage of viewport
-    private static let defaultMaxHeight: Double = 0.9
-
-    /// Minimum sheet height in pixels
-    private static let minSheetHeight: Double = 200
-
     // MARK: - Public Methods
 
     /// Renders a sheet presentation entry as a VNode.
@@ -85,9 +78,10 @@ public struct SheetRenderer: Sendable {
 
         // Add detent styling if specified
         let detents = (entry.metadata["presentationDetents"] as? Set<PresentationDetent>) ?? [.large]
-        let detent = detents.first ?? .large
-        let maxHeight = calculateMaxHeight(for: detent)
-        props["style_max-height"] = .style(name: "max-height", value: "\(Int(maxHeight * 100))vh")
+        let detent = detents.min { resolvedHeight(for: $0) < resolvedHeight(for: $1) } ?? .large
+        props["style_--raven-sheet-height"] = .style(
+            name: "--raven-sheet-height", value: cssHeight(for: detent)
+        )
         props["data-raven-presentation-id"] = .attribute(
             name: "data-raven-presentation-id",
             value: entry.id.uuidString
@@ -139,22 +133,23 @@ public struct SheetRenderer: Sendable {
         )
     }
 
-    /// Calculates the maximum height for a detent.
-    ///
-    /// This method converts a presentation detent into a fractional
-    /// height value (0.0 to 1.0) for CSS styling.
-    ///
-    /// - Parameter detent: The presentation detent
-    /// - Returns: A fractional height value
-    private static func calculateMaxHeight(for detent: PresentationDetent) -> Double {
-        // Create a context with viewport height
-        // In a real implementation, we'd get this from the window
-        let context = PresentationDetent.Context(maxDetentValue: 1000)
+    private static func resolvedHeight(for detent: PresentationDetent) -> Double {
+        #if arch(wasm32)
+        let height = JSObject.global.window.innerHeight.number ?? 800
+        #else
+        let height = 800.0
+        #endif
+        return detent.resolvedHeight(in: .init(maxDetentValue: height))
+    }
 
-        let resolvedHeight = detent.resolvedHeight(in: context)
-        let fraction = resolvedHeight / context.maxDetentValue
-
-        return min(fraction, defaultMaxHeight)
+    private static func cssHeight(for detent: PresentationDetent) -> String {
+        switch detent.type {
+        case .large: "94%"
+        case .medium: "50%"
+        case .fraction(let fraction): "\(min(1, max(0, fraction)) * 100)%"
+        case .height(let height): "\(max(0, height))px"
+        case .custom: "\(resolvedHeight(for: detent))px"
+        }
     }
 
     /// Attaches swipe gesture handlers to a sheet element.
@@ -207,11 +202,10 @@ public struct SheetRenderer: Sendable {
             return
         }
 
-        let maxHeight = calculateMaxHeight(for: detent)
         bridge.setStyle(
             element: dialogElement,
-            name: "max-height",
-            value: "\(Int(maxHeight * 100))vh"
+            name: "--raven-sheet-height",
+            value: cssHeight(for: detent)
         )
     }
 

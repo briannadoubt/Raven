@@ -83,6 +83,7 @@ public struct _FrameView<Content: View>: View, PrimitiveView, Sendable {
     let content: Content
     let width: Double?
     let height: Double?
+    var minHeight: Double?
 
     public typealias Body = Never
 
@@ -105,6 +106,9 @@ public struct _FrameView<Content: View>: View, PrimitiveView, Sendable {
 
         if let height = height {
             props["height"] = .style(name: "height", value: "\(height)px")
+        }
+        if let minHeight {
+            props["min-height"] = .style(name: "min-height", value: "\(minHeight)px")
         }
 
         return VNode.element(
@@ -247,6 +251,10 @@ extension View {
         _FrameView(content: self, width: width, height: height)
     }
 
+    @MainActor public func frame(minHeight: Double?) -> _FrameView<Self> {
+        _FrameView(content: self, width: nil, height: nil, minHeight: minHeight)
+    }
+
     /// Sets the foreground color of this view.
     ///
     /// The foreground color affects text and other content that respects the CSS `color` property.
@@ -276,4 +284,26 @@ extension _FrameView: _ModifierRenderable {
 
 extension _ForegroundColorView: _ModifierRenderable {
     public var _modifiedContent: Content { content }
+}
+
+extension View {
+    @MainActor public func foregroundStyle(_ color: Color) -> _ForegroundColorView<Self> {
+        foregroundColor(color)
+    }
+}
+
+extension Color {
+    public static let bar = Color.secondarySystemBackground
+}
+
+extension View {
+    @MainActor public func padding(_ edges: Edge.Set, _ length: Double? = nil) -> _PaddingView<Self> {
+        let value = length ?? 8
+        return padding(EdgeInsets(
+            top: edges.contains(.top) ? value : 0,
+            leading: edges.contains(.leading) ? value : 0,
+            bottom: edges.contains(.bottom) ? value : 0,
+            trailing: edges.contains(.trailing) ? value : 0
+        ))
+    }
 }

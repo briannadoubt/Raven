@@ -173,3 +173,12 @@ extension ForEachView: ForEachViewProtocol {
         return ""
     }
 }
+
+// SwiftUI call sites pass ForEach itself, not its expanded builder body.
+extension ForEach: ForEachViewProtocol {
+    @MainActor func extractPickerOptions<Selection: Hashable>(
+        into options: inout [PickerOption<Selection>]
+    ) where Selection: Sendable {
+        ForEachView(views: data.map { content($0) }).extractPickerOptions(into: &options)
+    }
+}

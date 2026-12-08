@@ -360,10 +360,20 @@ public struct ForEachView<Content: View>: View, Sendable {
     public typealias Body = Never
 
     let views: [Content]
+    // ForEach accepts Sendable IDs. The erasure is only read on MainActor.
+    private let keyProvider: (@MainActor @Sendable () -> [AnyHashable])?
 
     @MainActor init(views: [Content]) {
         self.views = views
+        self.keyProvider = nil
     }
+
+    @MainActor init<ID: Hashable & Sendable>(views: [Content], identities: [ID]?) {
+        self.views = views
+        self.keyProvider = identities.map { ids in { @MainActor @Sendable in ids.map(AnyHashable.init) } }
+    }
+
+    @MainActor var identities: [AnyHashable]? { keyProvider?() }
 }
 
 // MARK: - _CoordinatorRenderable Conformances
@@ -398,7 +408,12 @@ extension OptionalContent: _CoordinatorRenderable {
 
 extension ForEachView: _CoordinatorRenderable {
     @MainActor public func _render(with context: any _RenderContext) -> VNode {
-        let children = views.map { context.renderChild($0) }
+        let children: [VNode]
+        if let identities, identities.count == views.count {
+            children = context.renderKeyedChildren(zip(identities, views).map { ($0, $1 as any View) })
+        } else {
+            children = views.map { context.renderChild($0) }
+        }
         return VNode.fragment(children: children)
     }
 }

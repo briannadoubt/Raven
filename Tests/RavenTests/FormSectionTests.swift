@@ -76,6 +76,19 @@ import Testing
         }
     }
 
+    @Test func swiftUIButtonInsideFormDoesNotSubmitHTML() {
+        let button = Button("Save") {}
+        let context = Phase2FakeRenderContext()
+        for node in [button.toVNode(), context.render(button)] {
+            guard case .attribute(let name, let value) = node.props["type"] else {
+                Issue.record("A SwiftUI Button must not default to HTML submit")
+                continue
+            }
+            #expect(name == "type")
+            #expect(value == "button")
+        }
+    }
+
     // MARK: - Section Tests
 
     @Test func sectionBasicStructure() async throws {
@@ -151,7 +164,7 @@ import Testing
 
         if case .style(let name, let value) = vnode.props["border"] {
             #expect(name == "border")
-            #expect(value == "1px solid #e0e0e0")
+            #expect(value == "var(--raven-section-border, 1px solid var(--system-separator))")
         } else {
             Issue.record("Section should have border")
         }

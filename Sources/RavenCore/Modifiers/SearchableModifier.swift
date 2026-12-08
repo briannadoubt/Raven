@@ -199,14 +199,15 @@ public struct _SearchableView<Content: View, Suggestions: View>: View, Primitive
             "value": .attribute(name: "value", value: text.wrappedValue),
             "onInput": .eventHandler(event: "input", handlerID: inputHandlerId),
             "aria-label": .attribute(name: "aria-label", value: placeholderText),
-            "padding": .style(name: "padding", value: "8px 12px"),
-            "padding-left": .style(name: "padding-left", value: "36px"),
-            "border": .style(name: "border", value: "1px solid #d1d5db"),
+            "padding": .style(name: "padding", value: "8px 12px 8px 36px"),
+            "border": .style(name: "border", value: "1px solid var(--system-separator)"),
+            "background": .style(name: "background", value: "var(--system-secondary-background)"),
+            "color": .style(name: "color", value: "var(--system-label)"),
+            "min-height": .style(name: "min-height", value: "44px"),
             "border-radius": .style(name: "border-radius", value: "8px"),
-            "font-size": .style(name: "font-size", value: "14px"),
+            "font-size": .style(name: "font-size", value: "16px"),
             "width": .style(name: "width", value: "100%"),
             "box-sizing": .style(name: "box-sizing", value: "border-box"),
-            "outline": .style(name: "outline", value: "none"),
         ]
 
         let searchInput = VNode.element("input", props: searchInputProps, children: [])
@@ -216,7 +217,7 @@ public struct _SearchableView<Content: View, Suggestions: View>: View, Primitive
             "div",
             props: [
                 "position": .style(name: "position", value: "absolute"),
-                "left": .style(name: "left", value: "12px"),
+                "left": .style(name: "left", value: "28px"),
                 "top": .style(name: "top", value: "50%"),
                 "transform": .style(name: "transform", value: "translateY(-50%)"),
                 "color": .style(name: "color", value: "#9ca3af"),
@@ -282,14 +283,15 @@ public struct _SearchableView<Content: View, Suggestions: View>: View, Primitive
             "aria-label": .attribute(name: "aria-label", value: placeholderText),
 
             // Styling
-            "padding": .style(name: "padding", value: "8px 12px"),
-            "padding-left": .style(name: "padding-left", value: "36px"), // Space for search icon
-            "border": .style(name: "border", value: "1px solid #d1d5db"),
+            "padding": .style(name: "padding", value: "8px 12px 8px 36px"),
+            "border": .style(name: "border", value: "1px solid var(--system-separator)"),
+            "background": .style(name: "background", value: "var(--system-secondary-background)"),
+            "color": .style(name: "color", value: "var(--system-label)"),
+            "min-height": .style(name: "min-height", value: "44px"),
             "border-radius": .style(name: "border-radius", value: "8px"),
-            "font-size": .style(name: "font-size", value: "14px"),
+            "font-size": .style(name: "font-size", value: "16px"),
             "width": .style(name: "width", value: "100%"),
             "box-sizing": .style(name: "box-sizing", value: "border-box"),
-            "outline": .style(name: "outline", value: "none"),
             "transition": .style(name: "transition", value: "border-color 0.2s"),
         ]
 
@@ -309,7 +311,7 @@ public struct _SearchableView<Content: View, Suggestions: View>: View, Primitive
             "div",
             props: [
                 "position": .style(name: "position", value: "absolute"),
-                "left": .style(name: "left", value: "12px"),
+                "left": .style(name: "left", value: "28px"),
                 "top": .style(name: "top", value: "50%"),
                 "transform": .style(name: "transform", value: "translateY(-50%)"),
                 "color": .style(name: "color", value: "#9ca3af"),

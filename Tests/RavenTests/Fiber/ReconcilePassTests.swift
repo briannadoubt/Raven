@@ -308,4 +308,22 @@ struct ReconcilePassTests {
 
         #expect(allMutations.count > initialCount)
     }
+    @Test func keyedOrderUsesAlternateVNodeSnapshot() {
+        let a = VNode(id: NodeID(stablePath: "a"), type: .element(tag: "div"), key: "a")
+        let b = VNode(id: NodeID(stablePath: "b"), type: .element(tag: "div"), key: "b")
+        let old = VNode.element("div", children: [a, b])
+        let new = VNode.element("div", children: [b, a])
+        let root = makeFiber(path: "keyed", elementDesc: new)
+        root.alternate = makeFiber(path: "keyed", elementDesc: old)
+        guard case .complete(let mutations) = ReconcilePass().run(root: root) else {
+            Issue.record("Expected complete reconciliation")
+            return
+        }
+        #expect(mutations.contains { mutation in
+            if case .orderChildren(let parent, let children) = mutation {
+                return parent == root.stableNodeID && children == [b.id, a.id]
+            }
+            return false
+        })
+    }
 }

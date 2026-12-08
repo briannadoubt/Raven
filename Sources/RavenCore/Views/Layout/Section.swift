@@ -23,6 +23,8 @@ import Foundation
 public struct Section<Content: View, Header: View, Footer: View>: View, PrimitiveView, Sendable {
     public typealias Body = Never
 
+    @Environment(\.formStyle) private var formStyle
+
     /// The child views contained in the section
     let content: Content
 
@@ -65,16 +67,27 @@ public struct Section<Content: View, Header: View, Footer: View>: View, Primitiv
     ///
     /// - Returns: A VNode configured as a fieldset element.
     @MainActor public func toVNode() -> VNode {
-        let props: [String: VProperty] = [
+        var props: [String: VProperty] = [
             // Default section styling
             "display": .style(name: "display", value: "flex"),
             "flex-direction": .style(name: "flex-direction", value: "column"),
             "gap": .style(name: "gap", value: "12px"),
             "padding": .style(name: "padding", value: "16px"),
-            "border": .style(name: "border", value: "1px solid #e0e0e0"),
+            "border": .style(name: "border", value: "1px solid var(--system-separator)"),
             "border-radius": .style(name: "border-radius", value: "8px"),
             "margin": .style(name: "margin", value: "0")
         ]
+
+        if formStyle is AutomaticFormStyle {
+            props["padding"] = .style(name: "padding", value: "var(--raven-section-padding, 16px)")
+            props["border"] = .style(name: "border", value: "var(--raven-section-border, 1px solid var(--system-separator))")
+        }
+        props["min-inline-size"] = .style(name: "min-inline-size", value: "0")
+        if formStyle is GroupedFormStyle {
+            props["border-radius"] = .style(name: "border-radius", value: "14px")
+            props["background"] = .style(name: "background", value: "var(--system-tertiary-background)")
+            props["border"] = .style(name: "border", value: "1px solid var(--system-secondary-fill)")
+        }
 
         // Return fieldset element with empty children - the RenderCoordinator will populate them
         return VNode.element(
@@ -132,6 +145,10 @@ extension Section where Footer == EmptyView {
 }
 
 extension Section where Header == Text, Footer == EmptyView {
+    @MainActor public init(_ title: String, @ViewBuilder content: () -> Content) {
+        self.init(header: title, content: content)
+    }
+
     /// Creates a section with a text header and content.
     ///
     /// This is a convenience initializer for the common case of a simple text header.
@@ -218,17 +235,21 @@ extension Section: _CoordinatorRenderable {
                 "class": .attribute(name: "class", value: "raven-section-legend"),
                 "font-weight": .style(name: "font-weight", value: "600"),
                 "font-size": .style(name: "font-size", value: "14px"),
-                "color": .style(name: "color", value: "#374151"),
+                "color": .style(name: "color", value: "var(--raven-foreground-muted, var(--system-secondary-label))"),
             ]
             children.append(VNode.element("legend", props: legendProps, children: [headerNode]))
         }
 
         // Render content
         let contentNode = context.renderChild(content)
-        if case .fragment = contentNode.type {
-            children.append(contentsOf: contentNode.children)
+        let rows = contentNode.type == .fragment ? contentNode.children : [contentNode]
+        if formStyle is AutomaticFormStyle {
+            children.append(VNode.element("div", props: [
+                "class": .attribute(name: "class", value: "raven-section-rows"),
+                "display": .style(name: "display", value: "var(--raven-section-rows-display, contents)")
+            ], children: rows))
         } else {
-            children.append(contentNode)
+            children.append(contentsOf: rows)
         }
 
         // Render footer if present
@@ -237,7 +258,7 @@ extension Section: _CoordinatorRenderable {
             let footerProps: [String: VProperty] = [
                 "class": .attribute(name: "class", value: "raven-section-footer"),
                 "font-size": .style(name: "font-size", value: "12px"),
-                "color": .style(name: "color", value: "#6b7280"),
+                "color": .style(name: "color", value: "var(--raven-foreground-muted, var(--system-secondary-label))"),
                 "margin-top": .style(name: "margin-top", value: "8px"),
             ]
             children.append(VNode.element("div", props: footerProps, children: [footerNode]))

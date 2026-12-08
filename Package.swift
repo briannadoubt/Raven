@@ -36,8 +36,9 @@ let package = Package(
         )
     ],
     dependencies: [
+        .package(path: "Packages/RavenWebTransfer"),
         // JavaScriptKit for WASM/JavaScript interop
-        .package(url: "https://github.com/swiftwasm/JavaScriptKit.git", exact: "0.19.2"),
+        .package(url: "https://github.com/swiftwasm/JavaScriptKit.git", exact: "0.62.0"),
         // ArgumentParser for CLI
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.5.0"),
         // SwiftSyntax for macro implementations (used by TipKit shims).
@@ -64,8 +65,9 @@ let package = Package(
             dependencies: [
                 "RavenAssetSupport",
                 "RavenPreviewMacros",
-                .product(name: "JavaScriptKit", package: "JavaScriptKit"),
-                .product(name: "JavaScriptEventLoop", package: "JavaScriptKit")
+                .product(name: "CoreTransferable", package: "RavenWebTransfer", condition: .when(platforms: [.wasi])),
+                .product(name: "UniformTypeIdentifiers", package: "RavenWebTransfer", condition: .when(platforms: [.wasi, .linux])),
+                .product(name: "JavaScriptKit", package: "JavaScriptKit")
             ],
             path: "Sources/RavenCore",
             exclude: [
@@ -141,7 +143,7 @@ let package = Package(
             dependencies: [
                 "RavenCore",
                 .product(name: "JavaScriptKit", package: "JavaScriptKit"),
-                .product(name: "JavaScriptEventLoop", package: "JavaScriptKit")
+                .product(name: "JavaScriptEventLoop", package: "JavaScriptKit", condition: .when(platforms: [.wasi]))
             ],
             path: "Sources/RavenRuntime",
             swiftSettings: []
@@ -151,9 +153,7 @@ let package = Package(
         .executableTarget(
             name: "RavenCLI",
             dependencies: [
-                "SwiftUI",
                 "RavenAssetSupport",
-                "RavenRuntime",
                 .product(name: "ArgumentParser", package: "swift-argument-parser")
             ],
             path: "Sources/RavenCLI",

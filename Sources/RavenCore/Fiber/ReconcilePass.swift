@@ -202,33 +202,15 @@ public struct ReconcilePass {
     private func checkChildReordering(_ fiber: Fiber) -> FiberMutation? {
         guard let parentNodeID = fiber.stableNodeID else { return nil }
 
-        let oldChildren = fiber.alternate?.children ?? []
-        let newChildren = fiber.children
-
-        guard oldChildren.count > 1 || newChildren.count > 1 else { return nil }
-
-        // Build key-to-index maps
-        var oldKeyMap: [String: Int] = [:]
-        for (i, child) in oldChildren.enumerated() {
-            if let key = child.key {
-                oldKeyMap[key] = i
-            }
-        }
-
-        guard !oldKeyMap.isEmpty else { return nil }
-
-        var moves: [Move] = []
-        for (newIndex, child) in newChildren.enumerated() {
-            if let key = child.key, let oldIndex = oldKeyMap[key], oldIndex != newIndex {
-                moves.append(Move(from: oldIndex, to: newIndex))
-            }
-        }
-
-        if !moves.isEmpty {
-            return .reorder(parentID: parentNodeID, moves: moves)
-        }
-
-        return nil
+        // Alternates snapshot the VNode description, not a second linked fiber tree.
+        guard let oldChildren = fiber.alternate?.elementDesc?.children,
+              let newChildren = fiber.elementDesc?.children,
+              oldChildren.contains(where: { $0.key != nil }) || newChildren.contains(where: { $0.key != nil })
+        else { return nil }
+        let oldIDs = oldChildren.map(\.id)
+        let newIDs = newChildren.map(\.id)
+        guard oldIDs != newIDs else { return nil }
+        return .orderChildren(parentID: parentNodeID, children: newIDs)
     }
 
     // MARK: - Tree Navigation Helpers

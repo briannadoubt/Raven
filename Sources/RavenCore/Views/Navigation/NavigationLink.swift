@@ -24,6 +24,9 @@ import Foundation
 /// For Phase 4, `NavigationLink` implements basic navigation with an in-memory stack.
 /// Future phases will integrate with the browser's HTML5 History API for URL-based routing.
 public struct NavigationLink<Label: View, Destination: View>: View, PrimitiveView, Sendable {
+    @Environment(\.listLinkSelection) private var listSelection
+    @Environment(\.navigationSplitRoute) private var splitRoute
+
     public typealias Body = Never
 
     /// The label content to display
@@ -146,14 +149,22 @@ extension NavigationLink: _CoordinatorRenderable {
         let controller = NavigationStackController._current
         let value = self._value
         let dest = self.destination
+        let listSelection = self.listSelection
+        let splitRoute = self.splitRoute
 
         // Register click handler that pushes onto the navigation stack
         let handlerID = context.registerClickHandler({
+            if let value, let listSelection {
+                let before = listSelection.selectedValue()
+                let selected = AnyHashable(value)
+                if listSelection.select(selected) {
+                    splitRoute?.select(selected, previous: before, using: listSelection)
+                    return
+                }
+            }
             guard let controller = controller else { return }
-            if let value = value,
-               let resolved = controller.resolveDestination(for: value) {
-                let path = controller.resolvePathForValue(value)
-                controller.push(resolved, path: path)
+            if let value {
+                controller.pushValue(value)
             } else {
                 controller.push(AnyView(dest), path: nil)
             }
@@ -172,7 +183,7 @@ extension NavigationLink: _CoordinatorRenderable {
         let chevronNode = VNode.text(" \u{203A}")
 
         // Button element
-        let props: [String: VProperty] = [
+        var props: [String: VProperty] = [
             "class": .attribute(name: "class", value: "raven-navigation-link"),
             "role": .attribute(name: "role", value: "link"),
             "onClick": .eventHandler(event: "click", handlerID: handlerID),
@@ -183,11 +194,17 @@ extension NavigationLink: _CoordinatorRenderable {
             "border": .style(name: "border", value: "none"),
             "background": .style(name: "background", value: "transparent"),
             "cursor": .style(name: "cursor", value: "pointer"),
-            "color": .style(name: "color", value: "#007AFF"),
+            "color": .style(name: "color", value: "var(--system-label)"),
             "font-size": .style(name: "font-size", value: "inherit"),
             "text-align": .style(name: "text-align", value: "left"),
             "gap": .style(name: "gap", value: "8px"),
         ]
+        props["type"] = .attribute(name: "type", value: "button")
+        if let value, listSelection?.isSelected(AnyHashable(value)) == true {
+            props["aria-current"] = .attribute(name: "aria-current", value: "true")
+            props["background"] = .style(name: "background", value: "var(--system-secondary-fill)")
+            props["border-radius"] = .style(name: "border-radius", value: "9px")
+        }
         return VNode.element("button", props: props, children: [labelNode, spacerNode, chevronNode])
     }
 }

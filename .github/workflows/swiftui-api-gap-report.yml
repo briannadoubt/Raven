@@ -23,7 +23,7 @@ jobs:
         run: |
           xcodebuild -version
           swift --version
-          swift-api-digester -help >/dev/null
+          xcrun swift-api-digester -help >/dev/null
 
       - name: Generate report artifacts
         run: |

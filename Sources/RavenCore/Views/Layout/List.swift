@@ -49,6 +49,7 @@ public struct List<Content: View>: View, PrimitiveView, Sendable {
     let content: Content
 
     @Environment(\.listStyle) private var listStyle
+    private var linkSelection: ListLinkSelection?
 
     // MARK: - Initializers
 
@@ -68,6 +69,24 @@ public struct List<Content: View>: View, PrimitiveView, Sendable {
         @ViewBuilder content: () -> Content
     ) {
         self.content = content()
+    }
+
+    /// Creates a list whose value-based navigation links update a single selection.
+    @MainActor public init<Selection: Hashable & Sendable>(
+        selection: Binding<Selection?>,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.content = content()
+        self.linkSelection = ListLinkSelection(
+            select: { value in
+                guard let value = value.base as? Selection else { return false }
+                selection.wrappedValue = value
+                return true
+            },
+            isSelected: { value in selection.wrappedValue == value.base as? Selection },
+            selectedValue: { selection.wrappedValue.map(AnyHashable.init) },
+            restore: { value in selection.wrappedValue = value?.base as? Selection }
+        )
     }
 
     // MARK: - VNode Conversion
@@ -134,7 +153,12 @@ public struct List<Content: View>: View, PrimitiveView, Sendable {
 extension List: _CoordinatorRenderable {
     @MainActor public func _render(with context: any _RenderContext) -> VNode {
         let wrapperNode = toVNode()
-        let contentNode = context.renderChild(content)
+        let contentNode: VNode
+        if let linkSelection {
+            contentNode = context.renderChild(content.environment(\.listLinkSelection, linkSelection))
+        } else {
+            contentNode = context.renderChild(content)
+        }
 
         let children: [VNode]
         if case .fragment = contentNode.type {
@@ -207,11 +231,11 @@ private extension List {
             case .plain:
                 return "transparent"
             case .grouped:
-                return "var(--raven-list-grouped-bg, var(--system-grouped-background))"
+                return "var(--raven-list-grouped-bg, var(--raven-surface-grouped, var(--system-grouped-background)))"
             case .insetGrouped:
-                return "var(--raven-list-inset-grouped-bg, var(--system-secondary-background))"
+                return "var(--raven-list-inset-grouped-bg, var(--raven-surface-grouped, var(--system-secondary-background)))"
             case .sidebar:
-                return "var(--raven-list-sidebar-bg, var(--system-tertiary-background))"
+                return "var(--raven-list-sidebar-bg, var(--raven-surface-raised, var(--system-tertiary-background)))"
             case .automatic, .default, .inset:
                 return "transparent"
             }
@@ -220,11 +244,11 @@ private extension List {
         var border: String {
             switch self {
             case .grouped:
-                return "1px solid var(--system-separator)"
+                return "1px solid var(--raven-border, var(--system-separator))"
             case .insetGrouped:
-                return "1px solid var(--system-separator)"
+                return "1px solid var(--raven-border, var(--system-separator))"
             case .sidebar:
-                return "1px solid var(--system-separator)"
+                return "1px solid var(--raven-border, var(--system-separator))"
             case .automatic, .default, .plain, .inset:
                 return "none"
             }
@@ -233,7 +257,7 @@ private extension List {
         var cornerRadius: String {
             switch self {
             case .grouped, .insetGrouped:
-                return "12px"
+                return "var(--raven-radius-group, 12px)"
             case .sidebar:
                 return "10px"
             case .automatic, .default, .plain, .inset:
@@ -359,5 +383,23 @@ extension List {
     ) where Content == ForEach<ClosedRange<Int>, Int, RowContent>,
             RowContent: View {
         self.content = ForEach(data, content: content)
+    }
+}
+
+struct ListLinkSelection: Sendable {
+    let select: @MainActor @Sendable (AnyHashable) -> Bool
+    let isSelected: @MainActor @Sendable (AnyHashable) -> Bool
+    let selectedValue: @MainActor @Sendable () -> AnyHashable?
+    let restore: @MainActor @Sendable (AnyHashable?) -> Void
+}
+
+private struct ListLinkSelectionKey: EnvironmentKey {
+    static let defaultValue: ListLinkSelection? = nil
+}
+
+extension EnvironmentValues {
+    var listLinkSelection: ListLinkSelection? {
+        get { self[ListLinkSelectionKey.self] }
+        set { self[ListLinkSelectionKey.self] = newValue }
     }
 }

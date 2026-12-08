@@ -92,7 +92,7 @@ struct DevCommand: AsyncParsableCommand {
         try validateProjectStructure(at: projectPath)
 
         // Detect executable target name from Package.swift
-        let targetName = WasmCompiler.detectExecutableTarget(
+        let targetName = try WasmCompiler.detectExecutableProduct(
             in: URL(fileURLWithPath: projectPath)
         )
 

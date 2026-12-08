@@ -52,7 +52,11 @@ import Foundation
 
 extension PlatformRenderer {
     public func applyMutations(_ mutations: [FiberMutation]) {
+        // A keyed order is relative to the final set of children. Insertions
+        // and removals must finish before the renderer places those children.
         let patches = mutations.map { $0.toPatch() }
-        applyPatches(patches)
+        let structuralFirst = patches.filter { if case .orderChildren = $0 { return false }; return true }
+        let finalOrders = patches.filter { if case .orderChildren = $0 { return true }; return false }
+        applyPatches(structuralFirst + finalOrders)
     }
 }

@@ -196,7 +196,13 @@ public struct VStack<Content: View>: View, PrimitiveView, Sendable {
 
 extension VStack: _CoordinatorRenderable {
   @MainActor public func _render(with context: any _RenderContext) -> VNode {
-    _LayoutContainer(layout: VStackLayout(alignment: alignment, spacing: spacing), content: content)
-      ._render(with: context)
+    let layout = VStackLayout(alignment: alignment, spacing: spacing)
+    var flow = layout._containerProps()
+    flow["align-items"] = .style(name: "align-items", value: layout._childRowJustification())
+    flow["min-width"] = .style(name: "min-width", value: "0")
+    flow["max-width"] = .style(name: "max-width", value: "100%")
+    flow["gap"] = .style(name: "gap", value: "\(spacing ?? LayoutDefaults.defaultStackSpacing)px")
+    return _LayoutContainer(layout: layout, content: content)
+      .render(with: context, flow: (spacing ?? 0) >= 0 ? flow : nil)
   }
 }

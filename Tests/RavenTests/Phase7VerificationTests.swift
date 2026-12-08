@@ -236,7 +236,7 @@ import Foundation
             if file.hasPrefix(".") || file.contains(".build") || file.contains("Dashboard") || file.hasSuffix("Package.swift") {
                 continue
             }
-            guard file.hasSuffix(".swift") else { continue }
+            guard file.hasSuffix(".swift"), !file.split(separator: "/").contains("Tests") else { continue }
 
             let filePath = examples.appendingPathComponent(file)
             let content = try String(contentsOf: filePath, encoding: .utf8)

@@ -1,5 +1,34 @@
 import Foundation
 
+@MainActor
+internal struct TypedNavigationPath {
+    let read: () -> [any Hashable & Sendable]
+    let append: (any Hashable & Sendable) -> Bool
+    let truncate: (Int) -> Void
+    let replace: ([any Hashable & Sendable]) -> Void
+
+    var values: [any Hashable & Sendable] { read() }
+
+    init<Data: Hashable & Sendable>(_ binding: Binding<[Data]>) {
+        read = { binding.wrappedValue.map { $0 } }
+        append = { value in
+            guard let data = value as? Data else { return false }
+            binding.wrappedValue.append(data)
+            return true
+        }
+        replace = { values in
+            let typed = values.compactMap { $0 as? Data }
+            guard typed.count == values.count else { return }
+            binding.wrappedValue = typed
+        }
+        truncate = { count in
+            let values = binding.wrappedValue
+            guard count < values.count else { return }
+            binding.wrappedValue = Array(values.prefix(count))
+        }
+    }
+}
+
 /// Internal controller that manages navigation stack state for a `NavigationStack`.
 ///
 /// Since environment propagation isn't fully implemented in the render pipeline,
@@ -19,6 +48,7 @@ internal final class NavigationStackController {
 
     /// Stack of pushed destination views.
     var viewStack: [AnyView] = []
+    var hasNestedStack = false
 
     /// Parallel stack of navigation titles for each level (index 0 = root title).
     var titleStack: [String] = [""]
@@ -62,6 +92,100 @@ internal final class NavigationStackController {
     ///
     /// When present, pushes/pops also update the binding so external state stays in sync.
     var externalPathBinding: Binding<NavigationPath>?
+    var typedPath: TypedNavigationPath?
+    private var missingDestinationType: ObjectIdentifier?
+
+    func reportMissingDestination(for value: any Hashable & Sendable) {
+        let type = type(of: value)
+        guard missingDestinationType != ObjectIdentifier(type) else { return }
+        missingDestinationType = ObjectIdentifier(type)
+        print("[Raven] No navigationDestination(for:) registered for \(type) in the typed NavigationStack.")
+    }
+
+    func pushValue(_ value: any Hashable & Sendable) {
+        if let typedPath {
+            guard typedPath.append(value) else {
+                print("[Raven] NavigationLink value \(type(of: value)) does not match the typed NavigationStack path.")
+                return
+            }
+            renderScheduler?.scheduleRender()
+        } else if let destination = resolveDestination(for: value) {
+            push(destination, path: resolvePathForValue(value))
+        } else {
+            reportMissingDestination(for: value)
+        }
+    }
+
+    // Only standalone typed stacks own a history channel. Split-column stacks
+    // stay local so they cannot overwrite NavigationSplitView's selection history.
+    #if arch(wasm32)
+    private struct TypedHistoryEntry {
+        let path: [any Hashable & Sendable]
+        let previousPath: [any Hashable & Sendable]
+    }
+
+    private let typedHistoryKey = "typedStack." + UUID().uuidString
+    private var typedHistoryObserver: UUID?
+    private var typedHistoryEntries: [String: TypedHistoryEntry] = [:]
+    private var lastTypedHistoryPath: [any Hashable & Sendable]?
+    private var initialTypedHistoryPath: [any Hashable & Sendable] = []
+
+    private func samePath(_ lhs: [any Hashable & Sendable], _ rhs: [any Hashable & Sendable]) -> Bool {
+        lhs.map { AnyHashable($0) } == rhs.map { AnyHashable($0) }
+    }
+    #endif
+
+    func reconcileTypedHistory(_ path: TypedNavigationPath) {
+        #if arch(wasm32)
+        let history = NavigationHistory.shared
+        let current = path.values
+        guard let previous = lastTypedHistoryPath else {
+            initialTypedHistoryPath = current
+            lastTypedHistoryPath = current
+            typedHistoryObserver = history.addPopStateHandler { [weak self] state in
+                guard let self, let path = self.typedPath else { return }
+                let restored = state.data[self.typedHistoryKey]
+                    .flatMap { self.typedHistoryEntries[$0]?.path } ?? self.initialTypedHistoryPath
+                self.lastTypedHistoryPath = restored
+                if !self.samePath(path.values, restored) {
+                    path.replace(restored)
+                    self.renderScheduler?.scheduleRender()
+                }
+            }
+            return
+        }
+        guard !samePath(current, previous) else { return }
+        lastTypedHistoryPath = current
+
+        var state = history.getCurrentState()?.data ?? [:]
+        let location = history.getCurrentLocation()
+        let previousEntry = state[typedHistoryKey].flatMap { typedHistoryEntries[$0] }
+        if let previousEntry, samePath(previousEntry.path, previous),
+           samePath(previousEntry.previousPath, current), current.count < previous.count {
+            history.back()
+            return
+        }
+
+        let entryID = UUID().uuidString
+        typedHistoryEntries[entryID] = .init(
+            path: current,
+            previousPath: current.count < previous.count ? previousEntry?.previousPath ?? previous : previous
+        )
+        state[typedHistoryKey] = entryID
+        if current.count < previous.count {
+            // A reset without a matching previous entry must not jump out of the app.
+            history.replaceState(path: location, state: state)
+        } else {
+            history.pushState(path: location, state: state)
+        }
+        #endif
+    }
+
+    isolated deinit {
+        #if arch(wasm32)
+        if let typedHistoryObserver { NavigationHistory.shared.removePopStateHandler(typedHistoryObserver) }
+        #endif
+    }
 
     /// Whether the popstate listener has been set up.
     private var popstateListenerSetup = false
@@ -154,6 +278,11 @@ internal final class NavigationStackController {
     /// Pop the top view from the stack.
     func pop() {
         guard canGoBack else { return }
+        if let typedPath {
+            typedPath.truncate(depth - 1)
+            renderScheduler?.scheduleRender()
+            return
+        }
 
         let poppedPath = pathStack.last ?? nil
 
@@ -190,6 +319,11 @@ internal final class NavigationStackController {
 
     /// Pop all views, returning to root.
     func popToRoot() {
+        if let typedPath {
+            typedPath.truncate(0)
+            renderScheduler?.scheduleRender()
+            return
+        }
         // Count path-based entries for browser back navigation
         let pathEntries = pathStack.compactMap({ $0 }).count
 
@@ -389,6 +523,7 @@ internal final class NavigationStackController {
     ///   re-register them. When `false`, keeps destinations stable (important for pushed pages,
     ///   so root-only modifiers like `searchable` don't leak into sub-pages).
     func clearRenderState(clearDestinations: Bool) {
+        hasNestedStack = false
         if clearDestinations {
             destinations.removeAll()
         }

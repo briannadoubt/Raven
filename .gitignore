@@ -20,6 +20,7 @@ Reports/swiftui-api-gap/*
 
 # Local dev outputs / tooling
 Examples/TodoApp/public/
+Examples/UniversalTodo/public/
 .codex/environments/
 
 # IDE

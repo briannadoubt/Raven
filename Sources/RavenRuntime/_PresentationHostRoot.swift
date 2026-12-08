@@ -39,7 +39,10 @@ private struct _PresentationHostObserved<Content: View>: View, PrimitiveView, _C
     @MainActor func _render(with context: any _RenderContext) -> VNode {
         let contentNode = context.renderChild(content)
         let dialogs = coordinator.presentations.map { entry in
-            let presentedContent = context.renderChild(entry.content)
+            let id = entry.id
+            let presentedContent = context.renderChild(entry.content.environment(\.dismiss, DismissAction { [weak coordinator] in
+                coordinator?.dismiss(id)
+            }))
             return DialogRenderer.render(entry: entry, coordinator: coordinator, content: presentedContent)
         }
         return VNode.fragment(children: [contentNode] + dialogs)

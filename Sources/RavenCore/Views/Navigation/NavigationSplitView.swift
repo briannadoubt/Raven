@@ -9,6 +9,7 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: V
     @Environment(\.navigationSplitViewStyle) private var style
 
     private let columnVisibility: Binding<NavigationSplitViewVisibility>
+    private let preferredCompactColumn: Binding<NavigationSplitViewColumn>?
     private let sidebar: Sidebar
     private let content: Content
     private let detail: Detail
@@ -18,11 +19,13 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: V
     @MainActor
     public init(
         columnVisibility: Binding<NavigationSplitViewVisibility> = .constant(.automatic),
+        preferredCompactColumn: Binding<NavigationSplitViewColumn>? = nil,
         @ViewBuilder sidebar: () -> Sidebar,
         @ViewBuilder content: () -> Content,
         @ViewBuilder detail: () -> Detail
     ) {
         self.columnVisibility = columnVisibility
+        self.preferredCompactColumn = preferredCompactColumn
         self.sidebar = sidebar()
         self.content = content()
         self.detail = detail()
@@ -33,22 +36,41 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: V
     @MainActor
     public init(
         columnVisibility: Binding<NavigationSplitViewVisibility> = .constant(.automatic),
+        preferredCompactColumn: Binding<NavigationSplitViewColumn>? = nil,
         @ViewBuilder sidebar: () -> Sidebar,
         @ViewBuilder content: () -> Content
     ) where Detail == EmptyView {
         self.columnVisibility = columnVisibility
+        self.preferredCompactColumn = preferredCompactColumn
         self.sidebar = sidebar()
         self.content = content()
         self.detail = EmptyView()
         self.hasDetail = false
     }
 
+    /// Creates a two-column split view with a sidebar and detail.
+    @MainActor
+    public init(
+        columnVisibility: Binding<NavigationSplitViewVisibility> = .constant(.automatic),
+        preferredCompactColumn: Binding<NavigationSplitViewColumn>? = nil,
+        @ViewBuilder sidebar: () -> Sidebar,
+        @ViewBuilder detail: () -> Detail
+    ) where Content == EmptyView {
+        self.columnVisibility = columnVisibility
+        self.preferredCompactColumn = preferredCompactColumn
+        self.sidebar = sidebar()
+        self.content = EmptyView()
+        self.detail = detail()
+        self.hasDetail = true
+    }
+
     @MainActor public var body: some View {
         NavigationSplitViewContainer(
             sidebar: AnyView(sidebar),
-            content: AnyView(content),
+            content: Content.self == EmptyView.self ? nil : AnyView(content),
             detail: hasDetail ? AnyView(detail) : nil,
             columnVisibility: columnVisibility,
+            preferredCompactColumn: preferredCompactColumn,
             layout: style.layout
         )
     }
@@ -63,7 +85,7 @@ public enum NavigationSplitViewVisibility: String, CaseIterable, Hashable, Senda
 }
 
 /// Identifies columns in a navigation split view.
-public enum NavigationSplitViewColumn: Hashable, Sendable {
+public enum NavigationSplitViewColumn: String, Hashable, Sendable {
     case sidebar
     case content
     case detail
@@ -111,128 +133,93 @@ public struct NavigationSplitViewLayout: Sendable {
     )
 }
 
+/// Layout preserves stable column identities on either side of the breakpoint.
+/// Hidden compact columns are not in the tab order and keep their view state.
 @MainActor
-struct NavigationSplitViewContainer: View, PrimitiveView, Sendable {
+struct NavigationSplitViewContainer: View, PrimitiveView, _CoordinatorRenderable {
     typealias Body = Never
 
     let sidebar: AnyView
-    let content: AnyView
+    let content: AnyView?
     let detail: AnyView?
     let columnVisibility: Binding<NavigationSplitViewVisibility>
+    let preferredCompactColumn: Binding<NavigationSplitViewColumn>?
     let layout: NavigationSplitViewLayout
 
-    @MainActor public func toVNode() -> VNode {
-        let props: [String: VProperty] = [
+    func toVNode() -> VNode {
+        VNode.element("div", props: [
             "class": .attribute(name: "class", value: "raven-navigation-split-view"),
-            "display": .style(name: "display", value: "flex"),
-            "gap": .style(name: "gap", value: "\(layout.columnGap)px"),
-            "align-items": .style(name: "align-items", value: "stretch")
-        ]
-        return VNode.element("div", props: props, children: [])
+        ])
     }
 
-    private func makeColumnProps(
-        className: String,
-        flex: Double,
-        minWidth: Double
-    ) -> [String: VProperty] {
-        [
-            "class": .attribute(name: "class", value: className),
-            "flex": .style(name: "flex", value: "\(flex) 1 0%"),
-            "min-width": .style(name: "min-width", value: "\(minWidth)px"),
-            "padding": .style(name: "padding", value: "12px"),
-            "border": .style(name: "border", value: "1px solid var(--system-separator, #c6c6c8)"),
-            "border-radius": .style(name: "border-radius", value: "8px"),
-            "background": .style(name: "background", value: "var(--system-secondary-background, #f2f2f7)"),
-            "overflow": .style(name: "overflow", value: "auto")
-        ]
-    }
-
-    private func wrapChildren(_ node: VNode) -> [VNode] {
-        if case .fragment = node.type {
-            return node.children
-        }
-        return [node]
-    }
-
-    @MainActor private func renderColumn(
-        _ view: AnyView,
-        className: String,
-        flex: Double,
-        minWidth: Double,
-        context: any _RenderContext
-    ) -> VNode {
-        let node = context.renderChild(view)
-        return VNode.element(
-            "div",
-            props: makeColumnProps(className: className, flex: flex, minWidth: minWidth),
-            children: wrapChildren(node)
-        )
-    }
-}
-
-extension NavigationSplitViewContainer: _CoordinatorRenderable {
-    @MainActor public func _render(with context: any _RenderContext) -> VNode {
-        let visibility = columnVisibility.wrappedValue
-        var showSidebar = true
-        var showContent = true
-        var showDetail = detail != nil
-
-        switch visibility {
-        case .automatic, .all:
-            break
-        case .doubleColumn:
-            showDetail = false
-        case .detailOnly:
-            showSidebar = false
-            showContent = false
-        }
+    func _render(with context: any _RenderContext) -> VNode {
+        let controller = context.persistentState { NavigationSplitController() }
+        controller.renderScheduler = _RenderScheduler.current
+        typealias Column = (NavigationSplitViewColumn, AnyView, Double, Double)
+        var columns: [Column] = [(.sidebar, sidebar, layout.sidebarFlex, layout.sidebarMinWidth)]
+        if let content { columns.append((.content, content, layout.contentFlex, layout.contentMinWidth)) }
+        if let detail { columns.append((.detail, detail, layout.detailFlex, layout.detailMinWidth)) }
+        let breakpoint = max(600, columns.reduce(0) { $0 + $1.3 } + layout.columnGap * Double(columns.count - 1))
+        controller.availableColumns = columns.map(\.0)
+        controller.preferredColumn = preferredCompactColumn
+        let compact = controller.width < breakpoint
+        let active = controller.activeColumn
+        let expanded = columnVisibility.wrappedValue
+        let activeIndex = controller.availableColumns.firstIndex(of: active) ?? 0
+        let last = controller.availableColumns.last ?? .sidebar
 
         var children: [VNode] = []
+        for (index, entry) in columns.enumerated() {
+            let (column, view, flex, minimum) = entry
+            let visible: Bool
+            if compact {
+                visible = column == active
+            } else {
+                switch expanded {
+                case .automatic, .all: visible = true
+                case .doubleColumn: visible = columns.count < 3 || index > 0
+                case .detailOnly: visible = column == last
+                }
+            }
 
-        if showSidebar {
-            children.append(
-                renderColumn(
-                    sidebar,
-                    className: "raven-navigation-split-sidebar",
-                    flex: layout.sidebarFlex,
-                    minWidth: layout.sidebarMinWidth,
-                    context: context
-                )
-            )
+            let backAction: (@MainActor @Sendable () -> Void)?
+            if compact && visible && activeIndex > 0 {
+                backAction = { controller.back() }
+            } else {
+                backAction = nil
+            }
+            let chrome = NavigationColumnChrome(inlineTitle: column != .sidebar, back: backAction)
+            let scoped = NavigationStack { view }
+                .environment(\.navigationColumnChrome, chrome)
+                .environment(\.navigationSplitRoute, NavigationSplitRoute(controller: controller, column: column))
+            let node = context.renderChild(scoped)
+            var props: [String: VProperty] = [
+                "class": .attribute(name: "class", value: "raven-navigation-split-\(column.rawValue)"),
+                "display": .style(name: "display", value: visible ? "block" : "none"),
+                "flex": .style(name: "flex", value: compact ? "1 1 100%" : "\(flex) 1 0%"),
+                "min-width": .style(name: "min-width", value: compact ? "0" : "\(minimum)px"),
+                "min-height": .style(name: "min-height", value: "0"),
+                "background": .style(name: "background", value: column == .sidebar && !compact ? NavigationChromeStyle.sidebar : NavigationChromeStyle.surface),
+                "overflow": .style(name: "overflow", value: "auto"),
+            ]
+            if column != .sidebar && !compact {
+                props["border-inline-start"] = .style(name: "border-inline-start", value: NavigationChromeStyle.separator)
+            }
+            if !visible {
+                props["hidden"] = .attribute(name: "hidden", value: "")
+                props["inert"] = .attribute(name: "inert", value: "")
+            }
+            children.append(VNode.element("div", props: props, children: [node], key: column.rawValue))
         }
 
-        if showContent {
-            children.append(
-                renderColumn(
-                    content,
-                    className: "raven-navigation-split-content",
-                    flex: layout.contentFlex,
-                    minWidth: layout.contentMinWidth,
-                    context: context
-                )
-            )
-        }
-
-        if showDetail, let detail {
-            children.append(
-                renderColumn(
-                    detail,
-                    className: "raven-navigation-split-detail",
-                    flex: layout.detailFlex,
-                    minWidth: layout.detailMinWidth,
-                    context: context
-                )
-            )
-        }
-
-        let props: [String: VProperty] = [
-            "class": .attribute(name: "class", value: "raven-navigation-split-view"),
-            "display": .style(name: "display", value: "flex"),
-            "gap": .style(name: "gap", value: "\(layout.columnGap)px"),
-            "align-items": .style(name: "align-items", value: "stretch")
-        ]
-
+        context.enqueuePostRender { controller.observeWidth() }
+        var props = toVNode().props
+        props["id"] = .attribute(name: "id", value: controller.elementID)
+        props["data-layout"] = .attribute(name: "data-layout", value: compact ? "compact" : "expanded")
+        props["display"] = .style(name: "display", value: "flex")
+        props["height"] = .style(name: "height", value: "100dvh")
+        props["width"] = .style(name: "width", value: "100%")
+        props["overflow"] = .style(name: "overflow", value: "hidden")
         return VNode.element("div", props: props, children: children)
     }
 }

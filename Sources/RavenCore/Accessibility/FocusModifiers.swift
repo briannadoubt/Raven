@@ -1,141 +1,76 @@
 import Foundation
 
-// Note: ViewModifier, View, State, FocusBinding, NodeID, FocusableElement, and FocusManager
-// are all defined in the Raven module and don't need explicit imports since this file
-// is part of the Raven module.
+import JavaScriptKit
 
-// MARK: - Focused Modifier
+/// Applies focus wiring to the rendered control, including controls inside style wrappers.
+private struct FocusedView<Content: View, Value: Hashable & Sendable>: View, PrimitiveView, _CoordinatorRenderable {
+    typealias Body = Never
 
-/// A view modifier that binds focus state to a view.
-///
-/// This modifier connects a @FocusState property to a specific view, allowing
-/// programmatic control of focus and responding to focus changes.
-internal struct FocusedModifier<Value: Sendable & Hashable>: ViewModifier {
-    /// The focus binding
-    let binding: FocusBinding<Value?>
+    let content: Content
+    let binding: FocusBinding<Value>
+    let focusedValue: Value
+    let unfocusedValue: Value
 
-    /// The value that indicates this view is focused
-    let value: Value
+    func toVNode() -> VNode { .fragment() }
 
-    /// Unique identifier for this focused element
-    let elementID: UUID = UUID()
-
-    /// The node ID in the virtual DOM
-    @State private var nodeID: NodeID?
-
-    /// Explicit initializer to avoid actor isolation issues
     @MainActor
-    init(binding: FocusBinding<Value?>, value: Value) {
-        self.binding = binding
-        self.value = value
-    }
+    func _render(with context: any _RenderContext) -> VNode {
+        let node = context.renderChild(content)
+        let target = context.persistentState(create: FocusTarget.init)
+        var attached = false
 
-    func body(content: Content) -> some View {
-        content
-            .onAppear {
-                registerFocusableElement()
-            }
-            .onDisappear {
-                unregisterFocusableElement()
-            }
-    }
-
-    /// Register this element with the focus manager
-    @MainActor
-    private func registerFocusableElement() {
-        let element = FocusableElement(
-            id: elementID,
-            nodeID: nodeID,
-            isFocusable: true,
-            tabIndex: 0,
-            onFocusChange: { hasFocus in
-                if hasFocus {
-                    binding.wrappedValue = value
-                } else if binding.wrappedValue == value {
-                    binding.wrappedValue = nil
+        func attach(to node: VNode) -> VNode {
+            guard !attached else { return node }
+            var props = node.props
+            var children = node.children
+            if case .element(let tag) = node.type,
+               ["input", "textarea", "select", "button"].contains(tag) || props["tabindex"] != nil {
+                attached = true
+                let focus = context.registerClickHandler {
+                    if binding.wrappedValue != focusedValue {
+                        binding.wrappedValue = focusedValue
+                    }
                 }
-            },
-            focusStateMatcher: { state in
-                if let stateValue = state as? Value {
-                    return stateValue == value
+                let blur = context.registerClickHandler {
+                    if binding.wrappedValue == focusedValue {
+                        binding.wrappedValue = unfocusedValue
+                    }
                 }
-                return false
+                props["data-raven-focus"] = .attribute(name: "data-raven-focus", value: target.id)
+                props["ravenFocus"] = .eventHandler(event: "focus", handlerID: focus)
+                props["ravenBlur"] = .eventHandler(event: "blur", handlerID: blur)
+            } else {
+                children = node.children.map(attach)
             }
-        )
-
-        FocusManager.shared.registerFocusable(elementID, element: element)
-
-        // Check if we should be focused initially
-        if binding.wrappedValue == value {
-            FocusManager.shared.setFocus(to: elementID)
+            return VNode(id: node.id, type: node.type, props: props, children: children,
+                         key: node.key, gestures: node.gestures)
         }
-    }
 
-    /// Unregister this element from the focus manager
-    @MainActor
-    private func unregisterFocusableElement() {
-        FocusManager.shared.unregisterFocusable(elementID)
+        let focusedNode = attach(to: node)
+        if attached {
+            context.enqueuePostRender {
+                target.applyFocus(binding.wrappedValue == focusedValue)
+            }
+        }
+        return focusedNode
     }
 }
 
-/// A view modifier that binds boolean focus state to a view.
-internal struct FocusedBoolModifier: ViewModifier {
-    /// The focus binding
-    let binding: FocusBinding<Bool>
+@MainActor
+private final class FocusTarget {
+    let id = UUID().uuidString
 
-    /// Unique identifier for this focused element
-    let elementID: UUID = UUID()
-
-    /// The node ID in the virtual DOM
-    @State private var nodeID: NodeID?
-
-    /// Explicit initializer to avoid actor isolation issues
-    @MainActor
-    init(binding: FocusBinding<Bool>) {
-        self.binding = binding
-    }
-
-    func body(content: Content) -> some View {
-        content
-            .onAppear {
-                registerFocusableElement()
-            }
-            .onDisappear {
-                unregisterFocusableElement()
-            }
-    }
-
-    /// Register this element with the focus manager
-    @MainActor
-    private func registerFocusableElement() {
-        let element = FocusableElement(
-            id: elementID,
-            nodeID: nodeID,
-            isFocusable: true,
-            tabIndex: 0,
-            onFocusChange: { hasFocus in
-                binding.wrappedValue = hasFocus
-            },
-            focusStateMatcher: { state in
-                if let boolValue = state as? Bool {
-                    return boolValue == true
-                }
-                return false
-            }
-        )
-
-        FocusManager.shared.registerFocusable(elementID, element: element)
-
-        // Check if we should be focused initially
-        if binding.wrappedValue {
-            FocusManager.shared.setFocus(to: elementID)
+    func applyFocus(_ focused: Bool) {
+        #if arch(wasm32)
+        guard let element = DOMBridge.shared.querySelector("[data-raven-focus='\(id)']"),
+              let document = JSObject.global.document.object else { return }
+        let isActive = document.activeElement.object == element
+        if focused && !isActive {
+            _ = element.focus?()
+        } else if !focused && isActive {
+            _ = element.blur?()
         }
-    }
-
-    /// Unregister this element from the focus manager
-    @MainActor
-    private func unregisterFocusableElement() {
-        FocusManager.shared.unregisterFocusable(elementID)
+        #endif
     }
 }
 
@@ -235,7 +170,7 @@ extension View {
         _ binding: FocusBinding<Value?>,
         equals value: Value
     ) -> some View {
-        self.modifier(FocusedModifier(binding: binding, value: value))
+        FocusedView(content: self, binding: binding, focusedValue: .some(value), unfocusedValue: nil)
     }
 
     /// Binds boolean focus state to this view.
@@ -259,7 +194,7 @@ extension View {
     /// - Returns: A view with focus binding
     @MainActor
     public func focused(_ binding: FocusBinding<Bool>) -> some View {
-        self.modifier(FocusedBoolModifier(binding: binding))
+        FocusedView(content: self, binding: binding, focusedValue: true, unfocusedValue: false)
     }
 
     /// Makes this view focusable and able to receive keyboard input.

@@ -146,10 +146,11 @@ public struct Button<Label: View>: View, PrimitiveView, Sendable {
     ///   - action: The action to perform when the button is clicked.
     ///   - label: A view builder that creates the button's label.
     @MainActor public init(
-        action: @escaping @Sendable @MainActor () -> Void,
+        action: @escaping () -> Void,
         @ViewBuilder label: () -> Label
     ) {
-        self.action = action
+        let box = _ButtonActionBox(action)
+        self.action = { box.invoke() }
         self.label = label()
     }
 
@@ -170,7 +171,8 @@ public struct Button<Label: View>: View, PrimitiveView, Sendable {
 
         // Create button element with event handler
         let props: [String: VProperty] = [
-            "onClick": clickHandler
+            "onClick": clickHandler,
+            "type": .attribute(name: "type", value: "button")
         ]
 
         // ARIA attributes for accessibility (WCAG 2.1 AA compliance)
@@ -530,6 +532,8 @@ extension Button: _CoordinatorRenderable {
         let clickHandler = VProperty.eventHandler(event: "click", handlerID: handlerID)
         var props: [String: VProperty] = [
             "onClick": clickHandler,
+            // SwiftUI Button invokes its action; it never submits an HTML form.
+            "type": .attribute(name: "type", value: "button"),
             // Reset browser default button styles — modifiers handle all styling
             "border": .style(name: "border", value: "none"),
             "background": .style(name: "background", value: "transparent"),
@@ -564,4 +568,12 @@ extension Button: _CoordinatorRenderable {
         let children = [context.renderChild(label)]
         return VNode.element("button", props: props, children: children)
     }
+}
+
+@MainActor
+private final class _ButtonActionBox {
+    private let action: () -> Void
+
+    init(_ action: @escaping () -> Void) { self.action = action }
+    func invoke() { action() }
 }

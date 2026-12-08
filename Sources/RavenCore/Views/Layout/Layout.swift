@@ -504,7 +504,7 @@ final class _LayoutRenderController: @unchecked Sendable {
         )
         erasedCache = cache
 
-        let changed = result.frames != childFrames || result.size != layoutSize
+        let changed = !hasValidPlacement || result.frames != childFrames || result.size != layoutSize
         childFrames = result.frames
         layoutSize = result.size
         hasValidPlacement = !result.frames.isEmpty
@@ -658,7 +658,8 @@ final class _LayoutRenderController: @unchecked Sendable {
         guard let resizeObserverCtor = JSObject.global.ResizeObserver.function else { return }
 
         let closure = JSClosure { [weak self] _ -> JSValue in
-            self?.hasValidPlacement = false
+            // The first ResizeObserver delivery can arrive before the paint that
+            // uses our newly computed frames. Keep those frames valid while remeasuring.
             self?.scheduleMeasure(force: true)
             return .undefined
         }
@@ -694,6 +695,10 @@ public struct _LayoutContainer<L: Layout, Content: View>: View, PrimitiveView, S
 
 extension _LayoutContainer: _CoordinatorRenderable {
     public func _render(with context: any _RenderContext) -> VNode {
+        render(with: context, flow: nil)
+    }
+
+    func render(with context: any _RenderContext, flow: [String: VProperty]?) -> VNode {
         let contentNode = context.renderChild(content)
         let children: [VNode]
         if case .fragment = contentNode.type {
@@ -703,6 +708,13 @@ extension _LayoutContainer: _CoordinatorRenderable {
         }
 
         let traits = children.map { _LayoutChildTraits.fromVNode($0) }
+        // Browser intrinsic sizing for ordinary stacks. Measuring block
+        // scrollWidth and then absolutely positioning every child assigns the
+        // same parent width to each label and pushes content offscreen.
+        // Explicit guides and priorities still use the Swift Layout engine.
+        if let flow, traits.allSatisfy({ $0.priority == nil && $0.horizontalGuides.isEmpty && $0.verticalGuides.isEmpty }) {
+            return VNode.element("div", props: flow, children: children)
+        }
 
         let controller = context.persistentState(create: { _LayoutRenderController() })
         controller.renderScheduler = _RenderScheduler.current
@@ -747,7 +759,7 @@ extension _LayoutContainer: _CoordinatorRenderable {
 
                 applyTraits(trait, to: &childProps)
 
-                return VNode.element("div", props: childProps, children: [child])
+                return VNode.element("div", props: childProps, children: [child], key: child.key)
             }
 
             return VNode.element("div", props: props, children: placedChildren)
@@ -763,7 +775,7 @@ extension _LayoutContainer: _CoordinatorRenderable {
                 "data-raven-layout-child": .attribute(name: "data-raven-layout-child", value: "\(index)"),
             ]
             applyTraits(trait, to: &childProps)
-            return VNode.element("div", props: childProps, children: [child])
+            return VNode.element("div", props: childProps, children: [child], key: child.key)
         }
 
         return VNode.element("div", props: [

@@ -175,33 +175,30 @@ public struct CanvasPattern: Sendable {
 
     @MainActor
     private func createImagePatternAsync(context: JSObject, url: String) async throws -> JSObject {
-        return try await withCheckedThrowingContinuation { @MainActor continuation in
-            guard let image = JSObject.global.Image.function?.new() else {
-                continuation.resume(throwing: PatternError.imageCreationFailed)
-                return
-            }
+        guard let image = JSObject.global.Image.function?.new() else {
+            throw PatternError.imageCreationFailed
+        }
 
-            // Set up load handler
-            let onloadClosure = JSClosure { @MainActor _ in
-                if let pattern = context.createPattern!(image, self.repetition.rawValue).object {
-                    continuation.resume(returning: pattern)
-                } else {
-                    continuation.resume(throwing: PatternError.patternCreationFailed)
-                }
+        defer {
+            image.onload = .null
+            image.onerror = .null
+        }
+        let _: Void = try await withCheckedThrowingContinuation { @MainActor continuation in
+            image.onload = .object(JSOneshotClosure { @MainActor _ in
+                continuation.resume()
                 return .undefined
-            }
-            image.onload = .object(onloadClosure)
-
-            // Set up error handler
-            let onerrorClosure = JSClosure { @MainActor _ in
+            })
+            image.onerror = .object(JSOneshotClosure { @MainActor _ in
                 continuation.resume(throwing: PatternError.imageLoadFailed(url))
                 return .undefined
-            }
-            image.onerror = .object(onerrorClosure)
-
-            // Start loading
+            })
             image.src = .string(url)
         }
+
+        guard let pattern = context.createPattern?(image, repetition.rawValue).object else {
+            throw PatternError.patternCreationFailed
+        }
+        return pattern
     }
 
     /// Gets a unique identifier for a canvas context.

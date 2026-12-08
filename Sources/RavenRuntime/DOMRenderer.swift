@@ -204,6 +204,20 @@ public final class DOMRenderer: PlatformRenderer, Sendable {
                 applyPropPatch(propPatch, to: element)
             }
 
+        case .orderChildren(let parentID, let children):
+            guard let parent = DOMBridge.shared.getNode(id: parentID) else { return }
+            let elements = children.compactMap { DOMBridge.shared.getNode(id: $0) }
+            guard elements.count == children.count else { return }
+            for (index, element) in elements.enumerated() {
+                if let reference = parent.childNodes[index].object {
+                    if reference != element {
+                        DOMBridge.shared.insertBefore(parent: parent, new: element, reference: reference)
+                    }
+                } else {
+                    DOMBridge.shared.appendChild(parent: parent, child: element)
+                }
+            }
+
         case .reorder(let parentID, let moves):
             guard let parentElement = DOMBridge.shared.getNode(id: parentID) else {
                 return

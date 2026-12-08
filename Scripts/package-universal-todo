@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+app="$root/Examples/UniversalTodo"
+package="$app/.build/plugins/PackageToJS/outputs/Package"
+output="$root/.raven/universal-todo"
+npm install --prefix "$package" --omit=dev --no-audit --no-fund
+mkdir -p "$output/swift/platforms" "$output/vendor/uwasi"
+cp "$package/App.wasm" "$package/"*.js "$output/swift/"
+cp -R "$package/platforms/." "$output/swift/platforms/"
+cp -R "$package/node_modules/uwasi/lib/esm/." "$output/vendor/uwasi/"
+cp "$package/node_modules/uwasi/LICENSE" "$output/vendor/uwasi/"
+cp "$app/Web/index.html" "$output/index.html"
+wc -c "$output/swift/App.wasm"

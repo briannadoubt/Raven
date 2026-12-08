@@ -1,6 +1,6 @@
 # Raven Quick Start Guide
 
-A step-by-step walkthrough for building and running your first Raven app.
+For the current browser candidate, follow the [UniversalTodo guide](Examples/UniversalTodo/README.md) to install the matching Swift.org and WASI toolchains, run the developer server, and build the static site. The examples below describe earlier SwiftWasm workflows.
 
 ## Prerequisites
 
