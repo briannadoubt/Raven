@@ -23,7 +23,7 @@ jobs:
         run: |
           xcodebuild -version
           swift --version
-          swift-api-digester -help >/dev/null
+          xcrun --find swift-api-digester
 
       - name: Generate report artifacts
         run: |
@@ -39,6 +39,9 @@ jobs:
           retention-days: 30
 
       - name: Create pull request with weekly report
+        # Only open the report PR from main; dispatch runs on other branches just
+        # produce the artifact.
+        if: github.ref == 'refs/heads/main'
         uses: peter-evans/create-pull-request@v7
         with:
           branch: codex/swiftui-api-gap-report

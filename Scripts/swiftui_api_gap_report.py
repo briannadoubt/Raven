@@ -143,6 +143,9 @@ def dump_swiftui_api(sdk: str, target: str, out_file: pathlib.Path) -> None:
     sdk_path, _ = detect_sdk(sdk)
     module_cache_dir = pathlib.Path(tempfile.mkdtemp(prefix="swiftui-digester-cache-"))
     cmd = [
+        # swift-api-digester ships inside the Xcode toolchain but is not on PATH
+        # on GitHub's macOS runners, so resolve it through xcrun.
+        "xcrun",
         "swift-api-digester",
         "-dump-sdk",
         "-module",
