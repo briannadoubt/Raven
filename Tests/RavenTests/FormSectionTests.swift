@@ -76,6 +76,19 @@ import Testing
         }
     }
 
+    @Test func swiftUIButtonInsideFormDoesNotSubmitHTML() {
+        let button = Button("Save") {}
+        let context = Phase2FakeRenderContext()
+        for node in [button.toVNode(), context.render(button)] {
+            guard case .attribute(let name, let value) = node.props["type"] else {
+                Issue.record("A SwiftUI Button must not default to HTML submit")
+                continue
+            }
+            #expect(name == "type")
+            #expect(value == "button")
+        }
+    }
+
     // MARK: - Section Tests
 
     @Test func sectionBasicStructure() async throws {

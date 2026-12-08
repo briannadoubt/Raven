@@ -549,11 +549,20 @@ extension WasmCompiler {
             (projectPath as NSString).appendingPathComponent(
                 ".build/checkouts/JavaScriptKit/Runtime/index.js"
             ),
+            (projectPath as NSString).appendingPathComponent(
+                ".build/checkouts/JavaScriptKit/Sources/JavaScriptKit/Runtime/index.mjs"
+            ),
         ]
 
         for path in searchPaths {
             if FileManager.default.fileExists(atPath: path),
                let contents = try? String(contentsOfFile: path, encoding: .utf8) {
+                if path.hasSuffix(".mjs") {
+                    return contents.replacingOccurrences(
+                        of: "export { SwiftRuntime };",
+                        with: "globalThis.JavaScriptKit = { SwiftRuntime };"
+                    )
+                }
                 return contents
             }
         }

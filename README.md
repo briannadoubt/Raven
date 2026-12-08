@@ -1,5 +1,3 @@
-# NOTE: This repo has been archived because it quickly turned into slop. We are actively working on something better and hopefully worth sharing in the future (soon, hopefully!).
-
 # Raven
 
 <div align="center">
@@ -15,6 +13,8 @@ Build browser apps with SwiftUI APIs, compile to WebAssembly, render in the DOM.
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 </div>
+
+The browser beta is in development. The [UniversalTodo quick start](Examples/UniversalTodo/README.md) covers the candidate toolchain, static hosting, and automated browser checks.
 
 ## Overview
 

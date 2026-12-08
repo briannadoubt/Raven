@@ -252,3 +252,13 @@ public struct LocalizedStringResource: Sendable, ExpressibleByStringLiteral, Has
         self.stringValue = value
     }
 }
+
+extension Text {
+    public init(_ resource: LocalizedStringResource) {
+        self.init(resource.stringValue)
+    }
+
+    public init<F: FormatStyle>(_ input: F.FormatInput, format: F) where F.FormatOutput == String {
+        self.init(format.format(input))
+    }
+}

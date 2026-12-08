@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" href="data:,">
+    <title>Universal Todo preview</title>
+    <script type="importmap">
+        { "imports": { "uwasi": "./vendor/uwasi/index.js" } }
+    </script>
+</head>
+<body>
+    <p id="loading" role="status">Loading Universal Todo…</p>
+    <div id="root"></div>
+    <script type="module">
+        import { init } from "./swift/index.js";
+
+        globalThis.__ravenAddEventListener = (element, name, listener) => {
+            element.addEventListener(name, listener);
+            return true;
+        };
+        globalThis.__ravenRemoveEventListener = (element, name, listener) => {
+            element.removeEventListener(name, listener);
+            return true;
+        };
+
+        const loading = document.getElementById("loading");
+        try {
+            await init();
+            loading.remove();
+        } catch (error) {
+            loading.textContent = "Universal Todo failed to start. See the browser console.";
+            console.error(error);
+        }
+    </script>
+</body>
+</html>

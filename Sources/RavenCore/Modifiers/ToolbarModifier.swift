@@ -16,6 +16,9 @@ public enum ToolbarItemPlacement: Sendable, Hashable {
     /// The trailing (right) navigation area, typically for action buttons.
     case navigationBarTrailing
 
+    /// The main action in the navigation toolbar.
+    public static var primaryAction: Self { .navigationBarTrailing }
+
     /// The principal (center) area of the toolbar, typically for titles.
     case principal
 
@@ -268,8 +271,10 @@ extension View {
     /// - Returns: A view with a toolbar applied.
     @MainActor public func toolbar<Content: View>(
         @ViewBuilder content: () -> Content
-    ) -> _ToolbarView<Content> {
-        _ToolbarView(content: content())
+    ) -> _ToolbarView<Self> {
+        var toolbar = _ToolbarView(content: self)
+        toolbar._explicitItems = [_AnyToolbarItem(automatic: AnyView(content()))]
+        return toolbar
     }
 }
 
@@ -282,6 +287,11 @@ public struct _AnyToolbarItem: Sendable {
 
     /// The content view for this toolbar item (type-erased).
     public let content: AnyView
+
+    internal init(automatic content: AnyView) {
+        self.placement = .automatic
+        self.content = content
+    }
 
     /// Creates a type-erased toolbar item from a `ToolbarItem`.
     @MainActor

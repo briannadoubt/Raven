@@ -204,6 +204,15 @@ public struct Label<Title: View, Icon: View>: View, Sendable {
 
 // MARK: - String Convenience
 
+@MainActor
+protocol PickerTitleProviding {
+    var pickerTitle: String? { get }
+}
+
+extension Label: PickerTitleProviding {
+    var pickerTitle: String? { (title as? Text)?.textContent }
+}
+
 extension Label where Title == Text, Icon == Image {
     /// Creates a label with a string title and system image name.
     ///
@@ -244,5 +253,12 @@ extension Label where Title == Text, Icon == Image {
     @MainActor public init(_ titleKey: LocalizedStringKey, systemImage: String) {
         self.title = Text(titleKey)
         self.icon = Image(systemName: systemImage)
+    }
+}
+
+extension Label where Title == Text, Icon == Image {
+    @_disfavoredOverload
+    @MainActor public init(_ title: LocalizedStringResource, systemImage: String) {
+        self.init(title.stringValue, systemImage: systemImage)
     }
 }

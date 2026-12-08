@@ -143,7 +143,7 @@ def dump_swiftui_api(sdk: str, target: str, out_file: pathlib.Path) -> None:
     sdk_path, _ = detect_sdk(sdk)
     module_cache_dir = pathlib.Path(tempfile.mkdtemp(prefix="swiftui-digester-cache-"))
     cmd = [
-        "swift-api-digester",
+        "xcrun", "swift-api-digester",
         "-dump-sdk",
         "-module",
         "SwiftUI",

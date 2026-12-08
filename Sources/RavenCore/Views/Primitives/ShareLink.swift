@@ -10,6 +10,7 @@ public struct ShareLink<Label: View>: View, Sendable {
     private let message: String?
     private let label: Label
     private let shareTarget: ShareTarget
+    private var exportAction: (@MainActor @Sendable () -> Void)?
 
     // MARK: - Initializers
 
@@ -31,7 +32,9 @@ public struct ShareLink<Label: View>: View, Sendable {
 
     public var body: some View {
         Group {
-            if shareTarget.canShare {
+            if let exportAction {
+                Button(action: exportAction) { label }
+            } else if shareTarget.canShare {
                 Button(action: share) {
                     label
                 }
@@ -82,3 +85,48 @@ extension ShareLink where Label == Text {
         }
     }
 }
+
+#if os(WASI)
+import CoreTransferable
+import UniformTypeIdentifiers
+import JavaScriptKit
+
+public struct SharePreview<Image: View>: Sendable {
+    let title: String
+    let image: Image
+
+    public init(_ title: String, image: Image) {
+        self.title = title
+        self.image = image
+    }
+}
+
+extension ShareLink {
+    /// Exports a data representation as a file on browsers.
+    @MainActor public init<Item: Transferable, Preview: View>(
+        item: Item, preview: SharePreview<Preview>, @ViewBuilder label: () -> Label
+    ) {
+        self.init(item: URL(string: "about:blank")!, label: label)
+        exportAction = {
+            Task { @MainActor in
+                let representation = Item.transferRepresentation
+                guard let value = item as? Item.Representation.Item else { return }
+                do {
+                    let data = try await representation.export(value)
+                    let mime = representation.contentType.preferredMIMEType ?? "application/octet-stream"
+                    guard let document = JSObject.global.document.object,
+                          let body = document.body.object,
+                          let anchor = document.createElement?("a").object else { return }
+                    anchor.href = .string("data:\(mime);base64,\(data.base64EncodedString())")
+                    anchor.download = .string(representation.fileName(for: value) ?? "Export")
+                    _ = body.appendChild?(anchor)
+                    _ = anchor.click?()
+                    _ = anchor.remove?()
+                } catch {
+                    _ = JSObject.global.console.object?.error?("File export failed: \(error)")
+                }
+            }
+        }
+    }
+}
+#endif

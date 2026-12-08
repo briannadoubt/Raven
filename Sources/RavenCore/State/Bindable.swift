@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 // MARK: - Bindable Property Wrapper
 
@@ -178,12 +179,9 @@ import Foundation
 @MainActor
 @propertyWrapper
 @dynamicMemberLookup
-public struct Bindable<Value: Observable>: DynamicProperty {
+public struct Bindable<Value: Observation.Observable & AnyObject>: DynamicProperty {
     /// The observable object being wrapped
     private var object: Value
-
-    /// Subscription ID for observing changes
-    private var subscriptionId: UUID?
 
     /// Creates a bindable wrapper for an observable object.
     ///
@@ -269,7 +267,7 @@ extension Bindable: @unchecked Sendable where Value: Sendable {}
 
 // MARK: - Convenience Extensions
 
-extension Bindable {
+extension Bindable where Value: Observable {
     /// Subscribe to changes in the observable object.
     ///
     /// This method allows you to react to changes in the observable object.

@@ -63,6 +63,8 @@ public struct TaggedView<SelectionValue: Hashable>: View, PrimitiveView, Sendabl
         // Extract text label before type erasure loses the concrete type
         if let text = content as? Text {
             self.textLabel = text.textContent
+        } else if let label = content as? any PickerTitleProviding {
+            self.textLabel = label.pickerTitle ?? ""
         } else {
             self.textLabel = ""
         }

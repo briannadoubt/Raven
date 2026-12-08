@@ -1,7 +1,7 @@
 import ArgumentParser
 import Foundation
 
-struct BuildCommand: ParsableCommand {
+struct BuildCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "build",
         abstract: "Build a Raven project for production"
@@ -34,7 +34,7 @@ struct BuildCommand: ParsableCommand {
     @Flag(name: .long, inversion: .prefixedNo, help: "Show detailed bundle size report")
     var reportSize: Bool = true
 
-    func run() throws {
+    func run() async throws {
         let startTime = Date()
 
         // Resolve paths
@@ -66,7 +66,7 @@ struct BuildCommand: ParsableCommand {
 
         // Step 2: Compile Swift to WASM
         print("[2/\(totalSteps)] Compiling Swift to WASM...")
-        let wasmPath = try compileToWasm(projectPath: inputPath, outputPath: outputPath)
+        let wasmPath = try await compileToWasm(projectPath: inputPath, outputPath: outputPath)
 
         // Step 3: Copy WASM to dist/
         var currentStep = 3
@@ -85,7 +85,7 @@ struct BuildCommand: ParsableCommand {
         if optimize {
             currentStep += 1
             print("[\(currentStep)/\(totalSteps)] Optimizing WASM binary...")
-            try optimizeWasm(at: wasmOutputPath)
+            try await optimizeWasm(at: wasmOutputPath)
         }
 
         // Step 6: Copy Public/ assets to dist/
@@ -114,7 +114,7 @@ struct BuildCommand: ParsableCommand {
         if reportSize {
             currentStep += 1
             print("[\(currentStep)/\(totalSteps)] Analyzing bundle size...")
-            try analyzeBundleSize(at: wasmOutputPath)
+            try await analyzeBundleSize(at: wasmOutputPath)
         }
 
         // Final step: Show success message
@@ -155,7 +155,7 @@ struct BuildCommand: ParsableCommand {
         }
     }
 
-    private func compileToWasm(projectPath: String, outputPath: String) throws -> URL {
+    private func compileToWasm(projectPath: String, outputPath: String) async throws -> URL {
         let sourceDir = URL(fileURLWithPath: projectPath)
         let outputDir = URL(fileURLWithPath: outputPath)
 
@@ -178,10 +178,7 @@ struct BuildCommand: ParsableCommand {
 
         let compiler = WasmCompiler(config: config)
 
-        // Use a simple blocking call for now (async/await requires more infrastructure)
-        let wasmPath = try runAsync {
-            try await compiler.compile()
-        }
+        let wasmPath = try await compiler.compile()
 
         if verbose {
             let fileSize = try? FileManager.default.attributesOfItem(atPath: wasmPath.path)[.size] as? Int64
@@ -291,14 +288,12 @@ struct BuildCommand: ParsableCommand {
         return uppercasePath
     }
 
-    private func optimizeWasm(at wasmPath: String) throws {
+    private func optimizeWasm(at wasmPath: String) async throws {
         // Use -Oz for size optimization if --optimize-size is set
         let level: WasmOptimizer.OptimizationLevel = optimizeSize ? .oz : .o3
         let optimizer = WasmOptimizer(verbose: verbose, optimizationLevel: level)
 
-        let result = try runAsync {
-            try await optimizer.optimize(wasmPath: wasmPath)
-        }
+        let result = try await optimizer.optimize(wasmPath: wasmPath)
 
         if result.wasOptimized {
             if !verbose {
@@ -386,12 +381,10 @@ struct BuildCommand: ParsableCommand {
         }
     }
 
-    private func analyzeBundleSize(at wasmPath: String) throws {
+    private func analyzeBundleSize(at wasmPath: String) async throws {
         let analyzer = BundleSizeAnalyzer(verbose: verbose)
 
-        let report = try runAsync {
-            try await analyzer.analyze(wasmPath: wasmPath)
-        }
+        let report = try await analyzer.analyze(wasmPath: wasmPath)
 
         if !verbose {
             print("")
@@ -527,32 +520,6 @@ struct BuildCommand: ParsableCommand {
         }
         let mb = kb / 1024.0
         return String(format: "%.1f MB", mb)
-    }
-
-    private func runAsync<T: Sendable>(_ block: @Sendable @escaping () async throws -> T) throws -> T {
-        var result: Result<T, Error>?
-        let semaphore = DispatchSemaphore(value: 0)
-
-        Task {
-            do {
-                let value = try await block()
-                result = .success(value)
-            } catch {
-                result = .failure(error)
-            }
-            semaphore.signal()
-        }
-
-        semaphore.wait()
-
-        switch result {
-        case .success(let value):
-            return value
-        case .failure(let error):
-            throw error
-        case .none:
-            fatalError("Async operation completed without result")
-        }
     }
 }
 

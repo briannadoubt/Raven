@@ -27,6 +27,9 @@ import JavaScriptKit
     /// Recursively convert a child view into its VNode representation.
     func renderChild(_ view: any View) -> VNode
 
+    /// Render identified siblings in the identity scope of this collection.
+    func renderKeyedChildren(_ children: [(AnyHashable, any View)]) -> [VNode]
+
     /// Recursively convert a child view into its VNode representation while also
     /// returning the reduced preference values produced by that child subtree.
     ///
@@ -50,6 +53,12 @@ import JavaScriptKit
     /// This is used to align callback timing with SwiftUI's update cycle (for
     /// example, `onPreferenceChange` should not fire re-entrantly while rendering).
     func enqueuePostRender(_ action: @escaping @Sendable @MainActor () -> Void)
+}
+
+extension _RenderContext {
+    public func renderKeyedChildren(_ children: [(AnyHashable, any View)]) -> [VNode] {
+        children.map { renderChild($0.1) }
+    }
 }
 
 // MARK: - Coordinator Renderable Protocol

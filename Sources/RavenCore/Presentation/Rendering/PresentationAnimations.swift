@@ -90,14 +90,33 @@ public struct PresentationAnimations: Sendable {
         /* Sheet Presentation */
         dialog.raven-sheet {
             position: fixed;
-            bottom: 0;
-            left: 0;
-            right: 0;
-            background: white;
-            border-radius: 16px 16px 0 0;
+            inset: auto 0 0;
+            margin: 0 auto;
+            inline-size: 100%;
+            block-size: var(--raven-sheet-height);
+            max-block-size: calc(100% - max(8px, env(safe-area-inset-top)));
+            background: var(--raven-sheet-surface, var(--raven-surface-grouped, #f2f2f7));
+            color: var(--raven-foreground, #000);
+            overflow: hidden;
+            border-radius: var(--raven-radius-shell, 24px) var(--raven-radius-shell, 24px) 0 0;
             box-shadow: 0 -2px 20px rgba(0, 0, 0, 0.15);
             transform-origin: bottom center;
             animation: raven-slide-up \(standardDuration)ms \(springEasing) forwards;
+        }
+
+        dialog.raven-sheet[open] {
+            display: flex;
+            flex-direction: column;
+        }
+
+        @media (min-width: 640px) {
+            dialog.raven-sheet {
+                inset: 0;
+                margin: auto;
+                inline-size: min(var(--raven-sheet-width, 560px), calc(100% - 48px));
+                max-block-size: calc(100% - 48px);
+                border-radius: var(--raven-radius-shell, 24px);
+            }
         }
 
         dialog.raven-sheet[data-dismissing] {
@@ -294,16 +313,38 @@ public struct PresentationAnimations: Sendable {
         .raven-sheet-drag-indicator {
             width: 36px;
             height: 4px;
-            background: rgba(0, 0, 0, 0.3);
             border-radius: 2px;
             margin: 8px auto;
+            flex: none;
+            background: var(--system-separator, #aaa);
         }
 
-        /* Sheet Container */
+        /* The surface owns size; its content owns scrolling. */
         .raven-sheet-container {
-            max-height: 90vh;
-            overflow-y: auto;
-            -webkit-overflow-scrolling: touch;
+            flex: 1 1 auto;
+            min-block-size: 0;
+            min-inline-size: 0;
+            display: grid;
+            grid-template-rows: minmax(0, 1fr);
+            padding-block-end: env(safe-area-inset-bottom);
+            overflow: auto;
+            overscroll-behavior: contain;
+        }
+
+        .raven-sheet-container > .raven-navigation-stack > .raven-navigation-content {
+            min-block-size: 0;
+            overscroll-behavior: contain;
+        }
+
+        .raven-sheet .raven-navigation-bar {
+            flex: none;
+            --raven-navigation-surface: var(--raven-sheet-surface, var(--raven-surface-grouped));
+        }
+
+        .raven-sheet [data-raven-modal-action] {
+            --raven-navigation-action-padding: var(--raven-space-3, 12px);
+            --raven-navigation-action-radius: var(--raven-radius-pill, 999px);
+            box-shadow: inset 0 0 0 1px var(--raven-border-subtle, var(--system-secondary-fill));
         }
 
         /* Alert Content */
@@ -406,10 +447,6 @@ public struct PresentationAnimations: Sendable {
 
         /* Dark mode support */
         @media (prefers-color-scheme: dark) {
-            dialog.raven-sheet {
-                background: #1c1c1e;
-            }
-
             dialog.raven-alert {
                 background: #1c1c1e;
             }

@@ -47,6 +47,43 @@ public enum _RenderScheduler {
     /// Set by `RenderCoordinator.convertViewToVNode` so that `StateStorage`
     /// can lazily associate itself with the component that reads it.
     public static var currentComponentPath: String?
+
+    /// The keyed row being evaluated, if any. Never set when delivering an event.
+    public static var currentMountedState: _MountedStateScope?
+}
+
+/// Runtime-owned state for a mounted keyed row. Used only on the main actor.
+@MainActor public final class _MountedStateScope {
+    private struct Key: Hashable {
+        let path: String
+        let declaration: String
+        let valueType: ObjectIdentifier
+    }
+    private var storage: [Key: AnyObject] = [:]
+    private var controllers: [String: AnyObject] = [:]
+    private var livePaths: Set<String> = []
+
+    public init() {}
+    public func beginPass() { livePaths.removeAll(keepingCapacity: true) }
+    public func visit(_ path: String) { livePaths.insert(path) }
+    public func endPass() {
+        storage = storage.filter { livePaths.contains($0.key.path) }
+        controllers = controllers.filter { livePaths.contains($0.key) }
+    }
+
+    public func controller<T: AnyObject>(path: String, create: () -> T) -> T {
+        if let value = controllers[path] as? T { return value }
+        let value = create()
+        controllers[path] = value
+        return value
+    }
+
+    fileprivate func cell<Value>(path: String, declaration: String, initial: StateStorage<Value>) -> StateStorage<Value> {
+        let key = Key(path: path, declaration: declaration, valueType: ObjectIdentifier(Value.self))
+        if let value = storage[key] as? StateStorage<Value> { return value }
+        storage[key] = initial
+        return initial
+    }
 }
 
 // MARK: - State Storage
@@ -69,10 +106,23 @@ private final class StateStorage<Value: Sendable>: @unchecked Sendable {
     /// The component path that owns this state, for selective re-rendering.
     /// Lazily captured on first read during a render pass.
     private var componentPath: String?
+    private let declaration: String
+    private var mountedCell: StateStorage?
+    private weak var owner: (any _StateChangeReceiver)?
+
+    func bindIfMounted() {
+        guard componentPath == nil, let path = _RenderScheduler.currentComponentPath,
+              let scope = _RenderScheduler.currentMountedState else { return }
+        componentPath = path
+        owner = _RenderScheduler.current
+        let persisted = scope.cell(path: path, declaration: declaration, initial: self)
+        if persisted !== self { mountedCell = persisted }
+    }
 
     /// Initialize with an initial value
     /// - Parameter value: The initial value to store
-    init(initialValue: Value) {
+    init(initialValue: Value, declaration: String) {
+        self.declaration = declaration
         self.value = initialValue
         self.onUpdate = nil
     }
@@ -81,21 +131,25 @@ private final class StateStorage<Value: Sendable>: @unchecked Sendable {
     /// On first access during a render pass, associates this storage with the
     /// current component path for selective re-rendering.
     var currentValue: Value {
-        if componentPath == nil {
-            componentPath = _RenderScheduler.currentComponentPath
-        }
+        bindIfMounted()
+        if let mountedCell { return mountedCell.value }
         return value
     }
 
     /// Set a new value and trigger update callback
     /// - Parameter newValue: The new value to store
     func setValue(_ newValue: Value) {
+        bindIfMounted()
+        if let mountedCell {
+            mountedCell.setValue(newValue)
+            return
+        }
         value = newValue
 
         // If we know which component owns this state, mark it dirty
         // for selective re-rendering.
         if let path = componentPath {
-            _RenderScheduler.current?.markDirty(path: path)
+            owner?.markDirty(path: path)
         }
 
         // Fire explicit onUpdate if wired (currently unused in standard path)
@@ -221,8 +275,8 @@ public struct State<Value: Sendable>: DynamicProperty {
     /// Creates a state with an initial value.
     ///
     /// - Parameter wrappedValue: The initial value of the state.
-    public init(wrappedValue: Value) {
-        self.storage = StateStorage(initialValue: wrappedValue)
+    public init(wrappedValue: Value, file: String = #fileID, line: Int = #line, column: Int = #column) {
+        self.storage = StateStorage(initialValue: wrappedValue, declaration: "\(file):\(line):\(column)")
     }
 
     /// Creates a state with an initial value using autoclosure.
@@ -230,8 +284,8 @@ public struct State<Value: Sendable>: DynamicProperty {
     /// This initializer allows for lazy initialization of the state value.
     ///
     /// - Parameter initialValue: The initial value of the state.
-    public init(initialValue: Value) {
-        self.storage = StateStorage(initialValue: initialValue)
+    public init(initialValue: Value, file: String = #fileID, line: Int = #line, column: Int = #column) {
+        self.storage = StateStorage(initialValue: initialValue, declaration: "\(file):\(line):\(column)")
     }
 
     /// The current value of the state.
@@ -261,7 +315,8 @@ public struct State<Value: Sendable>: DynamicProperty {
     /// }
     /// ```
     public var projectedValue: Binding<Value> {
-        Binding(
+        storage.bindIfMounted()
+        return Binding(
             get: { self.wrappedValue },
             set: { self.wrappedValue = $0 }
         )

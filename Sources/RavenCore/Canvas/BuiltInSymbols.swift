@@ -409,6 +409,12 @@ struct BuiltInSymbols {
 
     private static func registerActions(in registry: SymbolRegistry) {
         registry.register([
+            Symbol(name: "shippingbox", category: Symbol.Category.actions,
+                   pathData: "M0.16 0.32 L0.50 0.13 L0.84 0.32 L0.84 0.71 L0.50 0.89 L0.16 0.71 Z M0.16 0.32 L0.50 0.51 L0.84 0.32 M0.50 0.51 L0.50 0.89"),
+            Symbol(name: "internaldrive", category: Symbol.Category.actions,
+                   pathData: "M0.12 0.58 L0.26 0.30 H0.74 L0.88 0.58 V0.76 H0.12 Z M0.12 0.58 H0.88 M0.28 0.67 H0.32 M0.42 0.67 H0.46"),
+            Symbol(name: "square.and.arrow.up", category: Symbol.Category.actions,
+                   pathData: "M0.36 0.35 H0.20 V0.88 H0.80 V0.35 H0.64 M0.50 0.62 V0.10 M0.34 0.26 L0.50 0.10 L0.66 0.26"),
             // Plus
             Symbol(
                 name: "plus",

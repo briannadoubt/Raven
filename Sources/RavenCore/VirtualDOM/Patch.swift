@@ -18,6 +18,9 @@ public enum Patch: Hashable, Sendable {
 
     /// Reorder children of a parent node
     case reorder(parent: NodeID, moves: [Move])
+
+    /// Final sibling order, applied after structural mutations by stable node identity.
+    case orderChildren(parent: NodeID, children: [NodeID])
 }
 
 // MARK: - Property Patch Operations

@@ -1,0 +1,32 @@
+name: UniversalTodo
+options:
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  UniversalTodo:
+    type: application
+    platform: iOS
+    sources: [Sources/UniversalTodo]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.briannadoubt.raven.UniversalTodo
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "6.0"
+  UniversalTodoUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests/iPhone]
+    dependencies:
+      - target: UniversalTodo
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.briannadoubt.raven.UniversalTodoUITests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  UniversalTodo:
+    build:
+      targets:
+        UniversalTodo: all
+        UniversalTodoUITests: [test]
+    test:
+      targets: [UniversalTodoUITests]

@@ -26,6 +26,8 @@ import Foundation
 public struct Form<Content: View>: View, PrimitiveView, Sendable {
     public typealias Body = Never
 
+    @Environment(\.formStyle) private var style
+
     /// The child views contained in the form
     let content: Content
 
@@ -57,7 +59,7 @@ public struct Form<Content: View>: View, PrimitiveView, Sendable {
         // Generate a unique ID for the submit event handler
         let handlerID = UUID()
 
-        let props: [String: VProperty] = [
+        var props: [String: VProperty] = [
             // Accessibility
             "role": .attribute(name: "role", value: "form"),
 
@@ -70,6 +72,15 @@ public struct Form<Content: View>: View, PrimitiveView, Sendable {
             "gap": .style(name: "gap", value: "16px"),
             "width": .style(name: "width", value: "100%")
         ]
+
+        if style is AutomaticFormStyle {
+            props["class"] = .attribute(name: "class", value: "raven-form-automatic")
+        }
+        if style is GroupedFormStyle {
+            props["padding"] = .style(name: "padding", value: "16px")
+            props["background"] = .style(name: "background", value: "var(--system-grouped-background)")
+            props["min-height"] = .style(name: "min-height", value: "100%")
+        }
 
         // Return form element with empty children - the RenderCoordinator will populate them
         return VNode.element(

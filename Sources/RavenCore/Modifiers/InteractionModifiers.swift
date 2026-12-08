@@ -1,4 +1,5 @@
 import Foundation
+import JavaScriptKit
 
 // MARK: - Disabled Modifier
 
@@ -412,8 +413,25 @@ extension View {
 
 // MARK: - Modifier Renderable Conformances
 
-extension _DisabledView: _ModifierRenderable {
-    public var _modifiedContent: Content { content }
+extension _DisabledView: _CoordinatorRenderable {
+    @MainActor public func _render(with context: any _RenderContext) -> VNode {
+        let node = context.renderChild(content)
+        guard disabled else {
+            return VNode.element("div", children: [node])
+        }
+
+        func disableControls(_ node: VNode) -> VNode {
+            var props = node.props
+            if case .element(let tag) = node.type,
+               ["button", "input", "textarea", "select", "fieldset"].contains(tag) {
+                props["disabled"] = .boolAttribute(name: "disabled", value: true)
+            }
+            return VNode(id: node.id, type: node.type, props: props,
+                         children: node.children.map(disableControls), key: node.key, gestures: node.gestures)
+        }
+
+        return VNode.element("div", props: toVNode().props, children: [disableControls(node)])
+    }
 }
 
 extension _OnTapGestureView: _ModifierRenderable {
@@ -493,8 +511,22 @@ extension _OnChangeView: _ModifierRenderable {
     public var _modifiedContent: Content { content }
 }
 
-extension _OnSubmitView: _ModifierRenderable {
-    public var _modifiedContent: Content { content }
+extension _OnSubmitView: _CoordinatorRenderable {
+    @MainActor public func _render(with context: any _RenderContext) -> VNode {
+        let node = context.renderChild(content)
+        let handler = context.registerInputHandler { event in
+            guard event.key.string == "Enter", event.isComposing.boolean != true,
+                  event.target.tagName.string == "INPUT",
+                  let type = event.target.type.string,
+                  ["text", "search", "email", "tel", "url", "password", "number"].contains(type) else { return }
+            _ = event.object?.preventDefault?()
+            action()
+        }
+        return VNode.element("div", props: [
+            "display": .style(name: "display", value: "contents"),
+            "onKeyDown": .eventHandler(event: "keydown", handlerID: handler),
+        ], children: [node])
+    }
 }
 
 extension _SubmitLabelView: _ModifierRenderable {

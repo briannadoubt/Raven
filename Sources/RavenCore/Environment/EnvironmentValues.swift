@@ -330,3 +330,33 @@ extension EnvironmentValues {
         set { self[AccessibilityVoiceOverEnabledKey.self] = newValue }
     }
 }
+
+private enum LocaleKey: EnvironmentKey {
+    static let defaultValue = Locale.current
+}
+
+private enum DismissKey: EnvironmentKey {
+    static let defaultValue = DismissAction {}
+}
+
+public struct DismissAction: Sendable {
+    let action: @MainActor @Sendable () -> Void
+
+    public init(_ action: @escaping @MainActor @Sendable () -> Void) {
+        self.action = action
+    }
+
+    @MainActor public func callAsFunction() { action() }
+}
+
+extension EnvironmentValues {
+    public var locale: Locale {
+        get { self[LocaleKey.self] }
+        set { self[LocaleKey.self] = newValue }
+    }
+
+    public var dismiss: DismissAction {
+        get { self[DismissKey.self] }
+        set { self[DismissKey.self] = newValue }
+    }
+}

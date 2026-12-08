@@ -186,6 +186,15 @@ public final class NavigationHistory {
         #endif
     }
 
+    /// The current same-origin URL, including query and fragment.
+    func getCurrentLocation() -> String {
+        #if arch(wasm32)
+        return getCurrentPath() + (window.location.search.string ?? "") + (window.location.hash.string ?? "")
+        #else
+        return getCurrentPath()
+        #endif
+    }
+
     // MARK: - PopState Listener
 
     /// Sets up the popstate event listener.

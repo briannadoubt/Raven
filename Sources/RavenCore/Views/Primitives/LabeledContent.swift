@@ -125,7 +125,8 @@ public struct LabeledContent<Label: View, Content: View>: View, PrimitiveView, S
         // Create label container
         let labelProps: [String: VProperty] = [
             "class": .attribute(name: "class", value: "raven-labeled-content-label"),
-            "style": .style(name: "style", value: "flex: 0 0 auto; margin-right: 12px; min-width: 100px;")
+            "color": .style(name: "color", value: "var(--system-label)"),
+            "max-width": .style(name: "max-width", value: "48%")
         ]
 
         let labelNode = VNode.element(
@@ -137,7 +138,10 @@ public struct LabeledContent<Label: View, Content: View>: View, PrimitiveView, S
         // Create content container
         let contentProps: [String: VProperty] = [
             "class": .attribute(name: "class", value: "raven-labeled-content-content"),
-            "style": .style(name: "style", value: "flex: 1 1 auto;")
+            "min-width": .style(name: "min-width", value: "0"),
+            "overflow-wrap": .style(name: "overflow-wrap", value: "anywhere"),
+            "text-align": .style(name: "text-align", value: "end"),
+            "color": .style(name: "color", value: "var(--system-secondary-label)")
         ]
 
         let contentNode = VNode.element(
@@ -149,7 +153,10 @@ public struct LabeledContent<Label: View, Content: View>: View, PrimitiveView, S
         // Create outer container with flexbox layout
         let containerProps: [String: VProperty] = [
             "class": .attribute(name: "class", value: "raven-labeled-content"),
-            "style": .style(name: "style", value: "display: flex; flex-direction: row; align-items: center; gap: 8px;")
+            "display": .style(name: "display", value: "flex"),
+            "justify-content": .style(name: "justify-content", value: "space-between"),
+            "align-items": .style(name: "align-items", value: "baseline"),
+            "gap": .style(name: "gap", value: "12px")
         ]
 
         return VNode.element(
@@ -257,7 +264,8 @@ extension LabeledContent: _CoordinatorRenderable {
         let labelNode = context.renderChild(label)
         let labelProps: [String: VProperty] = [
             "class": .attribute(name: "class", value: "raven-labeled-content-label"),
-            "style": .style(name: "style", value: "flex: 0 0 auto; margin-right: 12px; min-width: 100px;")
+            "color": .style(name: "color", value: "var(--system-label)"),
+            "max-width": .style(name: "max-width", value: "48%")
         ]
         let labelChildren: [VNode]
         if case .fragment = labelNode.type {
@@ -271,7 +279,10 @@ extension LabeledContent: _CoordinatorRenderable {
         let contentNode = context.renderChild(content)
         let contentProps: [String: VProperty] = [
             "class": .attribute(name: "class", value: "raven-labeled-content-content"),
-            "style": .style(name: "style", value: "flex: 1 1 auto;")
+            "min-width": .style(name: "min-width", value: "0"),
+            "overflow-wrap": .style(name: "overflow-wrap", value: "anywhere"),
+            "text-align": .style(name: "text-align", value: "end"),
+            "color": .style(name: "color", value: "var(--system-secondary-label)")
         ]
         let contentChildren: [VNode]
         if case .fragment = contentNode.type {
@@ -284,7 +295,10 @@ extension LabeledContent: _CoordinatorRenderable {
         // Outer container
         let containerProps: [String: VProperty] = [
             "class": .attribute(name: "class", value: "raven-labeled-content"),
-            "style": .style(name: "style", value: "display: flex; flex-direction: row; align-items: center; gap: 8px;")
+            "display": .style(name: "display", value: "flex"),
+            "justify-content": .style(name: "justify-content", value: "space-between"),
+            "align-items": .style(name: "align-items", value: "baseline"),
+            "gap": .style(name: "gap", value: "12px")
         ]
         return VNode.element("div", props: containerProps, children: [labelContainer, contentContainer])
     }

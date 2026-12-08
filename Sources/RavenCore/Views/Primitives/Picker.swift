@@ -664,10 +664,10 @@ extension Picker: _CoordinatorRenderable {
             "data-picker-style": .attribute(name: "data-picker-style", value: styleName),
             "onChange": .eventHandler(event: "change", handlerID: handlerID),
             "padding": .style(name: "padding", value: "8px"),
-            "border": .style(name: "border", value: "1px solid var(--system-control-border)"),
-            "border-radius": .style(name: "border-radius", value: "4px"),
-            "font-size": .style(name: "font-size", value: "14px"),
-            "background-color": .style(name: "background-color", value: "var(--system-control-background)"),
+            "border": .style(name: "border", value: "var(--raven-field-border, 1px solid var(--system-control-border))"),
+            "border-radius": .style(name: "border-radius", value: "var(--raven-field-radius, var(--raven-radius-control, 4px))"),
+            "font-size": .style(name: "font-size", value: "var(--raven-field-font-size, 14px)"),
+            "background-color": .style(name: "background-color", value: "var(--raven-field-background, var(--system-control-background))"),
             "cursor": .style(name: "cursor", value: "pointer"),
         ]
         let selectNode = VNode.element("select", props: selectProps, children: optionNodes)

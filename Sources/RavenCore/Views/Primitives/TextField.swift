@@ -40,6 +40,24 @@ public struct TextField: View, PrimitiveView, Sendable {
 
     // MARK: - Initializers
 
+    /// Creates an editor for an optional value represented by a parseable format.
+    @MainActor public init<Format: ParseableFormatStyle & Sendable>(
+        _ title: String,
+        value: Binding<Format.FormatInput?>,
+        format: Format
+    ) where Format.FormatInput: Sendable, Format.FormatOutput == String {
+        self.init(title, text: Binding(
+            get: { value.wrappedValue.map(format.format) ?? "" },
+            set: { text in
+                if text.isEmpty {
+                    value.wrappedValue = nil
+                } else if let parsed = try? format.parseStrategy.parse(text) {
+                    value.wrappedValue = parsed
+                }
+            }
+        ))
+    }
+
     /// Creates a text field with a placeholder string and text binding.
     ///
     /// - Parameters:
@@ -193,7 +211,7 @@ public struct TextField: View, PrimitiveView, Sendable {
         props["min-width"] = .style(name: "min-width", value: "0")
         props["width"] = .style(name: "width", value: "100%")
         props["box-sizing"] = .style(name: "box-sizing", value: "border-box")
-        props["font-size"] = .style(name: "font-size", value: "14px")
+        props["font-size"] = .style(name: "font-size", value: "var(--raven-field-font-size, 14px)")
     }
 
     @MainActor private func applyTextFieldAppearanceStyles(to props: inout [String: VProperty]) {
@@ -214,10 +232,10 @@ public struct TextField: View, PrimitiveView, Sendable {
         }
 
         // DefaultTextFieldStyle
-        props["padding"] = .style(name: "padding", value: "8px")
-        props["border"] = .style(name: "border", value: "1px solid var(--system-control-border)")
-        props["border-radius"] = .style(name: "border-radius", value: "4px")
-        props["background"] = .style(name: "background", value: "var(--system-background)")
+        props["padding"] = .style(name: "padding", value: "var(--raven-field-padding, 8px)")
+        props["border"] = .style(name: "border", value: "var(--raven-field-border, 1px solid var(--system-control-border))")
+        props["border-radius"] = .style(name: "border-radius", value: "var(--raven-field-radius, var(--raven-radius-control, 4px))")
+        props["background"] = .style(name: "background", value: "var(--raven-field-background, var(--raven-surface, var(--system-background)))")
     }
 }
 
@@ -319,7 +337,7 @@ public struct TextEditor: View, PrimitiveView, Sendable {
     }
 
     @MainActor private func applyTextEditorStyle(to props: inout [String: VProperty]) {
-        props["font-size"] = .style(name: "font-size", value: "14px")
+        props["font-size"] = .style(name: "font-size", value: "var(--raven-field-font-size, 14px)")
         props["font-family"] = .style(name: "font-family", value: "inherit")
         props["resize"] = .style(name: "resize", value: "vertical")
         props["min-height"] = .style(name: "min-height", value: "100px")
@@ -335,10 +353,10 @@ public struct TextEditor: View, PrimitiveView, Sendable {
         }
 
         // AutomaticTextEditorStyle
-        props["padding"] = .style(name: "padding", value: "8px")
-        props["border"] = .style(name: "border", value: "1px solid var(--system-control-border)")
-        props["border-radius"] = .style(name: "border-radius", value: "4px")
-        props["background"] = .style(name: "background", value: "var(--system-background)")
+        props["padding"] = .style(name: "padding", value: "var(--raven-field-padding, 8px)")
+        props["border"] = .style(name: "border", value: "var(--raven-field-border, 1px solid var(--system-control-border))")
+        props["border-radius"] = .style(name: "border-radius", value: "var(--raven-field-radius, var(--raven-radius-control, 4px))")
+        props["background"] = .style(name: "background", value: "var(--raven-field-background, var(--raven-surface, var(--system-background)))")
     }
 }
 

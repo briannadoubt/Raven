@@ -21,6 +21,7 @@ public enum FiberMutation: Sendable {
 
     /// Reorder children of the element at `parentID`.
     case reorder(parentID: NodeID, moves: [Move])
+    case orderChildren(parentID: NodeID, children: [NodeID])
 }
 
 // MARK: - Conversion to Patch
@@ -42,6 +43,8 @@ extension FiberMutation {
             return .updateProps(nodeID: nodeID, patches: patches)
         case .reorder(let parentID, let moves):
             return .reorder(parent: parentID, moves: moves)
+        case .orderChildren(let parentID, let children):
+            return .orderChildren(parent: parentID, children: children)
         }
     }
 }

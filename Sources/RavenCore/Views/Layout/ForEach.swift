@@ -86,7 +86,9 @@ where Data: RandomAccessCollection, ID: Hashable, Content: View, Data: Sendable,
             content(element)
         }
         // Use buildArray to create a ForEachView
-        ForEachView(views: Array(views))
+        ForEachView(views: Array(views), identities: idExtractor.map { identify in
+            data.map(identify)
+        })
     }
 }
 

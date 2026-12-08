@@ -1,6 +1,7 @@
 import Foundation
 import RavenCore
 import JavaScriptKit
+import Observation
 
 /// Main actor-isolated coordinator responsible for managing the render loop
 /// and virtual DOM tree updates.
@@ -119,6 +120,19 @@ public final class RenderCoordinator: Sendable, _RenderContext, _StateChangeRece
     /// Objects survive across re-renders, enabling stateful controllers.
     private var persistentStateStorage: [String: AnyObject] = [:]
 
+    private struct KeyedRow: Hashable {
+        let collection: String
+        let id: AnyHashable
+        let occurrence: Int
+    }
+    private struct RowMount {
+        let token: String
+        let state: _MountedStateScope
+    }
+    private var rowMounts: [KeyedRow: RowMount] = [:]
+    private var liveRows: Set<KeyedRow> = []
+    private var rowSerial: UInt64 = 0
+
     // MARK: - Preferences
 
     /// Stack of active preference collectors (one per subtree render).
@@ -127,6 +141,8 @@ public final class RenderCoordinator: Sendable, _RenderContext, _StateChangeRece
     // MARK: - Post-Render Actions
 
     /// Actions scheduled to run after the current render pass completes.
+    private let rootMount = _MountedStateScope()
+    private var observationGeneration = 0
     private var postRenderActions: [@Sendable @MainActor () -> Void] = []
 
     // MARK: - Fiber Reconciler
@@ -265,6 +281,37 @@ public final class RenderCoordinator: Sendable, _RenderContext, _StateChangeRece
         return node
     }
 
+    public func renderKeyedChildren(_ children: [(AnyHashable, any View)]) -> [VNode] {
+        let collection = pathStack.joined(separator: ".")
+        var occurrences: [AnyHashable: Int] = [:]
+        return children.map { id, child in
+            let occurrence = occurrences[id, default: 0]
+            occurrences[id] = occurrence + 1
+            let key = KeyedRow(collection: collection, id: id, occurrence: occurrence)
+            let mount: RowMount
+            if let existing = rowMounts[key] {
+                mount = existing
+            } else {
+                rowSerial += 1
+                mount = RowMount(token: "row-\(rowSerial)", state: _MountedStateScope())
+                rowMounts[key] = mount
+            }
+            liveRows.insert(key)
+            let outerScope = _RenderScheduler.currentMountedState
+            _RenderScheduler.currentMountedState = mount.state
+            pathStack.append(mount.token)
+            mount.state.beginPass()
+            defer {
+                mount.state.endPass()
+                pathStack.removeLast()
+                _RenderScheduler.currentMountedState = outerScope
+            }
+            let vnode = renderSubtreeCollectingPreferences(child).0
+            return VNode(id: vnode.id, type: vnode.type, props: vnode.props, children: vnode.children,
+                         key: mount.token, gestures: vnode.gestures)
+        }
+    }
+
     public func renderChildWithPreferences(_ view: any View) -> (VNode, PreferenceValues) {
         // Record the child index at the current level
         let childIdx: Int
@@ -294,6 +341,9 @@ public final class RenderCoordinator: Sendable, _RenderContext, _StateChangeRece
     /// Retrieve or create a persistent state object keyed by the current view tree position.
     public func persistentState<T: AnyObject>(create: () -> T) -> T {
         let key = pathStack.joined(separator: ".")
+        if let scope = _RenderScheduler.currentMountedState {
+            return scope.controller(path: key, create: create)
+        }
         if let existing = persistentStateStorage[key] as? T {
             return existing
         }
@@ -427,9 +477,12 @@ public final class RenderCoordinator: Sendable, _RenderContext, _StateChangeRece
                   let target = entry.target.object else { continue }
 
             let isIntersecting = entry.isIntersecting.boolean ?? false
-            let oid = ObjectIdentifier(target as AnyObject)
-
-            guard var handlers = lifecycleByElement[oid] else { continue }
+            // JavaScriptKit can re-wrap an observer's target in a new
+            // Swift object. Compare DOM identity, not the Swift wrapper.
+            let directID = ObjectIdentifier(target as AnyObject)
+            guard let oid = lifecycleByElement[directID] != nil ? directID :
+                lifecycleElementMap.first(where: { $0.value == target })?.key,
+                var handlers = lifecycleByElement[oid] else { continue }
             let wasIntersecting = handlers.isIntersecting
             if isIntersecting == wasIntersecting { continue }
 
@@ -546,7 +599,24 @@ public final class RenderCoordinator: Sendable, _RenderContext, _StateChangeRece
         // -- Convert view to VNode tree --
         // This registers event handlers (populating activeHandlerIDs)
         postRenderActions.removeAll(keepingCapacity: true)
-        let (rawRoot, _) = renderSubtreeCollectingPreferences(view)
+        liveRows.removeAll(keepingCapacity: true)
+        let previousMount = _RenderScheduler.currentMountedState
+        _RenderScheduler.currentMountedState = rootMount
+        rootMount.beginPass()
+
+        observationGeneration += 1
+        let generation = observationGeneration
+        let (rawRoot, _) = withObservationTracking {
+            renderSubtreeCollectingPreferences(view)
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self, self.observationGeneration == generation else { return }
+                self.scheduleRender()
+            }
+        }
+        rootMount.endPass()
+        _RenderScheduler.currentMountedState = previousMount
+        rowMounts = rowMounts.filter { liveRows.contains($0.key) }
 
         // Assign stable node IDs based on tree position.
         let newRoot = assignStableIDs(rawRoot, path: "root")
@@ -638,7 +708,9 @@ public final class RenderCoordinator: Sendable, _RenderContext, _StateChangeRece
         pathStack.append(typeName)
         childCounterStack.append(0)
         handlerCounterStack.append(0)
+        let outerComponentPath = _RenderScheduler.currentComponentPath
         defer {
+            _RenderScheduler.currentComponentPath = outerComponentPath
             pathStack.removeLast()
             childCounterStack.removeLast()
             handlerCounterStack.removeLast()
@@ -649,6 +721,11 @@ public final class RenderCoordinator: Sendable, _RenderContext, _StateChangeRece
 
         // Set the current component path so State reads can associate
         _RenderScheduler.currentComponentPath = componentPath
+        _RenderScheduler.currentMountedState?.visit(componentPath)
+
+        for property in Mirror(reflecting: view).children {
+            (property.value as? any _EnvironmentProperty)?._captureEnvironment()
+        }
 
         if isPrimitiveView(view) {
             return convertPrimitiveView(view)

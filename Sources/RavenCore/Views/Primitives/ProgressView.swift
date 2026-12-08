@@ -162,6 +162,13 @@ public struct ProgressView: View, PrimitiveView, Sendable {
         self.label = nil
     }
 
+    /// Creates a labeled indeterminate progress indicator.
+    public init(_ label: String) {
+        self.value = nil
+        self.total = 1
+        self.label = label
+    }
+
     /// Creates a determinate progress view with a current value.
     ///
     /// The progress bar will show the ratio of `value` to `total`.

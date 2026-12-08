@@ -605,6 +605,10 @@ extension _OverlayView: _CoordinatorRenderable {
         guard case .element(let tag) = wrapperNode.type else { return contentNode }
         // Overlay sits above content without affecting layout.
         let contentWrapper = VNode.element("div", props: [:], children: [contentNode])
+        if case .fragment = overlayNode.type, overlayNode.children.isEmpty {
+            // An absent conditional overlay must not intercept input.
+            return VNode.element(tag, props: wrapperNode.props, children: [contentWrapper])
+        }
         let overlayWrapper = VNode.element("div", props: [
             "position": .style(name: "position", value: "absolute"),
             "top": .style(name: "top", value: "0"),
@@ -621,5 +625,56 @@ extension _OverlayView: _CoordinatorRenderable {
             children: [contentWrapper, overlayWrapper],
             key: wrapperNode.key
         )
+    }
+}
+
+extension View {
+    @MainActor public func overlay<V: View>(
+        alignment: ModifierAlignment = .center,
+        @ViewBuilder content: () -> V
+    ) -> _OverlayView<Self, V> {
+        overlay(content(), alignment: alignment)
+    }
+
+    /// Places supplementary content beside the view, reserving space for it.
+    @MainActor public func safeAreaInset<V: View>(
+        edge: Edge, spacing: Double? = nil, @ViewBuilder content: () -> V
+    ) -> some View {
+        _SafeAreaInsetLayout(main: self, inset: content(), edge: edge, spacing: spacing ?? 0)
+    }
+}
+
+/// Use stretching flow rather than centering a fitted inset inside a stack.
+private struct _SafeAreaInsetLayout<Main: View, Inset: View>: View, PrimitiveView, _CoordinatorRenderable {
+    typealias Body = Never
+    let main: Main
+    let inset: Inset
+    let edge: Edge
+    let spacing: Double
+
+    @MainActor func toVNode() -> VNode {
+        let vertical = edge == .top || edge == .bottom
+        return VNode.element("div", props: [
+            "display": .style(name: "display", value: "flex"),
+            "flex-direction": .style(name: "flex-direction", value: vertical ? "column" : "row"),
+            "align-items": .style(name: "align-items", value: "stretch"),
+            "min-width": .style(name: "min-width", value: "0"),
+            "gap": .style(name: "gap", value: "\(spacing)px"),
+        ])
+    }
+
+    @MainActor func _render(with context: any _RenderContext) -> VNode {
+        let mainNode = context.renderChild(main)
+        let insetNode = context.renderChild(inset)
+        let before = edge == .top || edge == .leading
+        let props: [String: VProperty] = [
+            "flex": .style(name: "flex", value: "1 1 auto"),
+            "min-width": .style(name: "min-width", value: "0"),
+        ]
+        let body = VNode.element("div", props: props, children: [mainNode])
+        let side = VNode.element("div", props: [
+            "flex-shrink": .style(name: "flex-shrink", value: "0"),
+        ], children: [insetNode])
+        return VNode.element("div", props: toVNode().props, children: before ? [side, body] : [body, side])
     }
 }

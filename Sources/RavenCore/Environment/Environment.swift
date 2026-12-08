@@ -1,5 +1,10 @@
 import Foundation
 
+@MainActor
+package protocol _EnvironmentProperty {
+    func _captureEnvironment()
+}
+
 /// A property wrapper that reads a value from the environment.
 ///
 /// Use the `@Environment` property wrapper to read values that have been
@@ -21,7 +26,7 @@ import Foundation
 /// Environment values propagate down the view hierarchy, so child views
 /// inherit values from their parent views unless overridden.
 @propertyWrapper
-public struct Environment<Value>: @unchecked Sendable {
+public struct Environment<Value>: @unchecked Sendable, _EnvironmentProperty {
     private enum _Source {
         case keyPath(KeyPath<EnvironmentValues, Value>)
         case objectType(ObjectIdentifier)
@@ -30,8 +35,15 @@ public struct Environment<Value>: @unchecked Sendable {
     /// The environment source (key path or type-based lookup).
     private let source: _Source
 
-    /// The cached environment values (set by the rendering system)
-    private var environmentValues: EnvironmentValues?
+    @MainActor
+    private final class Snapshot {
+        var values: EnvironmentValues?
+        var object: AnyObject?
+
+        nonisolated init() {}
+    }
+
+    private let snapshot = Snapshot()
 
     /// The current value read from the environment.
     ///
@@ -41,13 +53,13 @@ public struct Environment<Value>: @unchecked Sendable {
     public var wrappedValue: Value {
         switch source {
         case .keyPath(let keyPath):
-            guard let environmentValues = environmentValues else {
+            guard let environmentValues = snapshot.values else {
                 // No injected values: fall back to dynamically-scoped environment.
                 return EnvironmentValues._current[keyPath: keyPath]
             }
             return environmentValues[keyPath: keyPath]
         case .objectType(let id):
-            guard let obj = EnvironmentValues._currentObjects[id] as? Value else {
+            guard let obj = (snapshot.object ?? EnvironmentValues._currentObjects[id]) as? Value else {
                 fatalError("Missing environment object for type \(Value.self). Set it with .environment(\(Value.self).self, ...).")
             }
             return obj
@@ -59,7 +71,6 @@ public struct Environment<Value>: @unchecked Sendable {
     /// - Parameter keyPath: A key path to a property on `EnvironmentValues`.
     public init(_ keyPath: KeyPath<EnvironmentValues, Value>) {
         self.source = .keyPath(keyPath)
-        self.environmentValues = nil
     }
 
     /// Creates an environment property that reads a reference-typed value by its type.
@@ -67,17 +78,16 @@ public struct Environment<Value>: @unchecked Sendable {
     /// This matches SwiftUI's `@Environment(T.self)` API surface.
     public init(_ type: Value.Type) where Value: AnyObject {
         self.source = .objectType(ObjectIdentifier(type))
-        self.environmentValues = nil
     }
 
-    /// Updates the cached environment values.
-    ///
-    /// This method is called internally by the rendering system to inject
-    /// environment values into views.
-    ///
-    /// - Parameter environmentValues: The environment values to cache.
-    internal mutating func update(environmentValues: EnvironmentValues) {
-        self.environmentValues = environmentValues
+    @MainActor
+    package func _captureEnvironment() {
+        switch source {
+        case .keyPath:
+            snapshot.values = EnvironmentValues._current
+        case .objectType(let id):
+            snapshot.object = EnvironmentValues._currentObjects[id]
+        }
     }
 }
 

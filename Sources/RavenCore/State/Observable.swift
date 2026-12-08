@@ -143,7 +143,7 @@ import Foundation
 /// - ``Observable()``
 /// - ``Bindable``
 @MainActor
-public protocol Observable: AnyObject, Sendable {
+public protocol Observable: Observation.Observable, AnyObject, Sendable {
     /// The observation registrar that tracks property access and mutations.
     ///
     /// This property is automatically synthesized by the `@Observable` macro.

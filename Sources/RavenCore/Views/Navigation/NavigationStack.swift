@@ -78,10 +78,12 @@ public struct NavigationStack<Data: Sendable, Root: View>: View, PrimitiveView {
     private let pathBinding: Binding<NavigationPath>?
 
     /// Binding to a data array for type-driven navigation
-    private let dataBinding: Binding<[Data]>?
+    private let typedPath: TypedNavigationPath?
 
     /// The root view to display
     private let root: Root
+    @Environment(\.navigationColumnChrome) private var columnChrome
+
 
     // MARK: - Initializers
 
@@ -98,7 +100,7 @@ public struct NavigationStack<Data: Sendable, Root: View>: View, PrimitiveView {
         @ViewBuilder root: () -> Root
     ) where Data == Never {
         self.pathBinding = path
-        self.dataBinding = nil
+        self.typedPath = nil
         self.root = root()
     }
 
@@ -113,7 +115,7 @@ public struct NavigationStack<Data: Sendable, Root: View>: View, PrimitiveView {
         @ViewBuilder root: () -> Root
     ) where Data == Never {
         self.pathBinding = nil
-        self.dataBinding = nil
+        self.typedPath = nil
         self.root = root()
     }
 
@@ -129,9 +131,9 @@ public struct NavigationStack<Data: Sendable, Root: View>: View, PrimitiveView {
     public init(
         path: Binding<[Data]>,
         @ViewBuilder root: () -> Root
-    ) {
+    ) where Data: Hashable {
         self.pathBinding = nil
-        self.dataBinding = path
+        self.typedPath = TypedNavigationPath(path)
         self.root = root()
     }
 
@@ -246,16 +248,48 @@ public struct NavigationStack<Data: Sendable, Root: View>: View, PrimitiveView {
 // MARK: - CoordinatorRenderable
 
 extension NavigationStack: _CoordinatorRenderable {
-    @MainActor public func _render(with context: any _RenderContext) -> VNode {
-        func isAutomaticToolbarSpacer(_ item: ToolbarItemInfo) -> Bool {
-            guard item.placement == .automatic else { return false }
-            guard let property = item.node.props["data-raven-toolbar-spacer"] else { return false }
-            if case .attribute(name: _, value: let value) = property {
-                return value == "true"
-            }
-            return false
+    @MainActor
+    private func renderTypedPath(
+        _ values: [any Hashable & Sendable],
+        controller: NavigationStackController,
+        context: any _RenderContext
+    ) -> VNode {
+        controller.viewStack.removeAll()
+        controller.pathStack.removeAll()
+        controller.clearRenderState(clearDestinations: true)
+
+        // Keep the root and the common route prefix mounted. Rebuild each destination
+        // with the current registration so it sees the parent's current inputs.
+        var route: [AnyHashable] = []
+        func renderPage(_ page: any View) -> VNode {
+            context.renderKeyedChildren([(AnyHashable(route), page)])[0]
         }
 
+        var pages = [renderPage(root)]
+        for value in values {
+            guard let destination = controller.resolveDestination(for: value) else {
+                controller.reportMissingDestination(for: value)
+                break
+            }
+            controller.viewStack.append(destination)
+            controller.pathStack.append(nil)
+            controller.clearRenderState(clearDestinations: false)
+            route.append(AnyHashable(value))
+            pages.append(renderPage(destination))
+        }
+
+        let lastIndex = pages.count - 1
+        return VNode.fragment(children: pages.enumerated().map { index, page in
+            VNode(
+                type: .element(tag: "div"),
+                props: ["display": .style(name: "display", value: index == lastIndex ? "contents" : "none")],
+                children: [page],
+                key: page.key
+            )
+        })
+    }
+
+    @MainActor public func _render(with context: any _RenderContext) -> VNode {
         // 1. Get or create a persistent NavigationStackController for this position
         let controller = context.persistentState(create: { NavigationStackController() })
 
@@ -263,7 +297,7 @@ extension NavigationStack: _CoordinatorRenderable {
         controller.renderScheduler = _RenderScheduler.current
 
         // Set up browser popstate listener for back/forward integration
-        controller.setupPopstateListenerIfNeeded()
+        if typedPath == nil { controller.setupPopstateListenerIfNeeded() }
 
         // Clear transient state from the previous render pass; these are
         // re-populated by modifier children during this render.
@@ -273,7 +307,10 @@ extension NavigationStack: _CoordinatorRenderable {
         // 2. Save the outer NavigationStackController (supports nesting) and
         //    install this controller as current so children can find it.
         let previousController = NavigationStackController._current
+        if let previousController { previousController.hasNestedStack = true }
         NavigationStackController._current = controller
+
+        controller.typedPath = typedPath
 
         // 3. Sync with external pathBinding if provided.
         if let pathBinding = pathBinding {
@@ -318,7 +355,12 @@ extension NavigationStack: _CoordinatorRenderable {
         // Raven persists `navigationDestination` registrations across pushes, so we only re-render
         // root content when it is actually visible.
         let contentNode: VNode
-        if let topView = controller.viewStack.last {
+        if let typedPath {
+            if previousController == nil, columnChrome == nil {
+                controller.reconcileTypedHistory(typedPath)
+            }
+            contentNode = renderTypedPath(typedPath.values, controller: controller, context: context)
+        } else if let topView = controller.viewStack.last {
             contentNode = context.renderChild(topView)
         } else {
             // Root is visible: this triggers `navigationDestination`, toolbar, searchable, title,
@@ -336,202 +378,11 @@ extension NavigationStack: _CoordinatorRenderable {
             contentChildren = [contentNode]
         }
 
-        // 7. Build the navigation bar with 3-section layout
-        //
-        // Compact bar:
-        // ┌─────────────────────────────────────────────┐
-        // │ [< Back + Leading]  [Title/Principal]  [Trailing] │
-        // └─────────────────────────────────────────────┘
-        //
-        // Large title mode adds:
-        // ├─────────────────────────────────────────────┤
-        // │  Large Title Text                           │
-        // ├─────────────────────────────────────────────┤
-        // │  [Search Bar]  (optional)                   │
-        // └─────────────────────────────────────────────┘
-
-        let displayMode = controller.currentDisplayMode
-        let isLargeTitle = (displayMode == .large || displayMode == .automatic)
-        let tintColor = controller.toolbarTintColor ?? "var(--system-accent, #007AFF)"
-
-        var navBarSections: [VNode] = []
-
-        // Skip nav bar entirely if hidden
-        if !controller.isNavBarHidden {
-
-            // --- Compact bar row ---
-            var compactBarChildren: [VNode] = []
-
-            // Leading section: back button + leading toolbar items
-            var leadingChildren: [VNode] = []
-
-            if controller.canGoBack {
-                let backHandlerID = context.registerClickHandler { [weak controller] in
-                    controller?.pop()
-                }
-                let backButtonProps: [String: VProperty] = [
-                    "class": .attribute(name: "class", value: "raven-navigation-back-button"),
-                    "onClick": .eventHandler(event: "click", handlerID: backHandlerID),
-                    "aria-label": .attribute(name: "aria-label", value: "Back"),
-                    "border": .style(name: "border", value: "none"),
-                    "background": .style(name: "background", value: "transparent"),
-                    "cursor": .style(name: "cursor", value: "pointer"),
-                    "color": .style(name: "color", value: tintColor),
-                    "font-size": .style(name: "font-size", value: "16px"),
-                    "padding": .style(name: "padding", value: "4px 8px"),
-                ]
-                leadingChildren.append(VNode.element(
-                    "button",
-                    props: backButtonProps,
-                    children: [VNode.text("\u{2190} Back")]
-                ))
-            }
-
-            // Add leading toolbar items
-            for item in controller.toolbarItems where item.placement == .navigationBarLeading {
-                leadingChildren.append(item.node)
-            }
-
-            let leadingSection = VNode.element(
-                "div",
-                props: [
-                    "class": .attribute(name: "class", value: "raven-nav-leading"),
-                    "display": .style(name: "display", value: "flex"),
-                    "align-items": .style(name: "align-items", value: "center"),
-                    "gap": .style(name: "gap", value: "4px"),
-                    "min-width": .style(name: "min-width", value: "60px"),
-                ],
-                children: leadingChildren
-            )
-            compactBarChildren.append(leadingSection)
-
-            // Principal section: title or principal toolbar item
-            var principalContent: VNode
-            let principalItem = controller.toolbarItems.first(where: { $0.placement == .principal })
-            let automaticSpacerNodes = controller.toolbarItems
-                .filter { isAutomaticToolbarSpacer($0) }
-                .map(\.node)
-            if let principalItem = principalItem {
-                principalContent = principalItem.node
-            } else if !automaticSpacerNodes.isEmpty {
-                principalContent = VNode.element(
-                    "div",
-                    props: [
-                        "display": .style(name: "display", value: "flex"),
-                        "align-items": .style(name: "align-items", value: "center"),
-                        "width": .style(name: "width", value: "100%"),
-                    ],
-                    children: automaticSpacerNodes
-                )
-            } else if isLargeTitle {
-                // In large title mode, the compact bar principal is empty (title goes in large row)
-                principalContent = VNode.element("span", props: [:], children: [])
-            } else {
-                // Inline mode: show title in the compact bar center
-                principalContent = VNode.element(
-                    "span",
-                    props: [
-                        "class": .attribute(name: "class", value: "raven-navigation-title"),
-                        "font-weight": .style(name: "font-weight", value: "600"),
-                        "font-size": .style(name: "font-size", value: "17px"),
-                        "color": .style(name: "color", value: "var(--system-label, #000000)"),
-                    ],
-                    children: [VNode.text(controller.currentTitle)]
-                )
-            }
-
-            let principalSection = VNode.element(
-                "div",
-                props: [
-                    "class": .attribute(name: "class", value: "raven-nav-principal"),
-                    "display": .style(name: "display", value: "flex"),
-                    "align-items": .style(name: "align-items", value: "center"),
-                    "justify-content": .style(name: "justify-content", value: "center"),
-                    "flex": .style(name: "flex", value: "1"),
-                    "text-align": .style(name: "text-align", value: "center"),
-                ],
-                children: [principalContent]
-            )
-            compactBarChildren.append(principalSection)
-
-            // Trailing section: trailing toolbar items + non-spacer automatic items
-            var trailingChildren: [VNode] = []
-            for item in controller.toolbarItems
-                where item.placement == .navigationBarTrailing || (item.placement == .automatic && !isAutomaticToolbarSpacer(item)) {
-                trailingChildren.append(item.node)
-            }
-
-            let trailingSection = VNode.element(
-                "div",
-                props: [
-                    "class": .attribute(name: "class", value: "raven-nav-trailing"),
-                    "display": .style(name: "display", value: "flex"),
-                    "align-items": .style(name: "align-items", value: "center"),
-                    "gap": .style(name: "gap", value: "4px"),
-                    "min-width": .style(name: "min-width", value: "60px"),
-                    "justify-content": .style(name: "justify-content", value: "flex-end"),
-                ],
-                children: trailingChildren
-            )
-            compactBarChildren.append(trailingSection)
-
-            let bgColor = controller.toolbarBackground ?? "var(--system-secondary-background, #f2f2f7)"
-
-            let compactBarProps: [String: VProperty] = [
-                "class": .attribute(name: "class", value: "raven-navigation-bar-compact"),
-                "display": .style(name: "display", value: "flex"),
-                "flex-direction": .style(name: "flex-direction", value: "row"),
-                "align-items": .style(name: "align-items", value: "center"),
-                "padding": .style(name: "padding", value: "8px 16px"),
-                "min-height": .style(name: "min-height", value: "44px"),
-                "background-color": .style(name: "background-color", value: bgColor),
-            ]
-            navBarSections.append(VNode.element("div", props: compactBarProps, children: compactBarChildren))
-
-            // --- Large title row (only in large mode) ---
-            if isLargeTitle && !controller.currentTitle.isEmpty {
-                let largeTitleProps: [String: VProperty] = [
-                    "class": .attribute(name: "class", value: "raven-navigation-large-title"),
-                    "font-weight": .style(name: "font-weight", value: "700"),
-                    "font-size": .style(name: "font-size", value: "34px"),
-                    "padding": .style(name: "padding", value: "0 16px 8px 16px"),
-                    "color": .style(name: "color", value: "var(--system-label, #000000)"),
-                    "background-color": .style(name: "background-color", value: bgColor),
-                ]
-                navBarSections.append(VNode.element(
-                    "div",
-                    props: largeTitleProps,
-                    children: [VNode.text(controller.currentTitle)]
-                ))
-            }
-
-            // --- Search bar row (optional) ---
-            if let searchInfo = controller.searchBarInfo {
-                let searchRowProps: [String: VProperty] = [
-                    "class": .attribute(name: "class", value: "raven-navigation-search"),
-                    "background-color": .style(name: "background-color", value: bgColor),
-                    "padding-bottom": .style(name: "padding-bottom", value: "8px"),
-                ]
-                navBarSections.append(VNode.element(
-                    "div",
-                    props: searchRowProps,
-                    children: [searchInfo.node]
-                ))
-            }
-        }
-
-        // Build the full nav bar header (or empty if hidden)
-        let navBarProps: [String: VProperty] = [
-            "class": .attribute(name: "class", value: "raven-navigation-bar"),
-            "border-bottom": .style(name: "border-bottom",
-                                     value: controller.isNavBarHidden ? "none" : "1px solid var(--system-separator, #c6c6c8)"),
-            // Ensure the nav bar stays visible when it's inside a scroll container
-            // (e.g. a NavigationStack embedded inside a TabView tab panel).
-            "position": .style(name: "position", value: "sticky"),
-            "top": .style(name: "top", value: "0"),
-            "z-index": .style(name: "z-index", value: "10"),
-        ]
-        let navBar = VNode.element("header", props: navBarProps, children: navBarSections)
+        let navBar = NavigationChrome.render(
+            controller: controller,
+            column: columnChrome,
+            context: context
+        )
 
         // Content area
         let contentProps: [String: VProperty] = [
@@ -554,6 +405,9 @@ extension NavigationStack: _CoordinatorRenderable {
             "flex-direction": .style(name: "flex-direction", value: "column"),
             "height": .style(name: "height", value: "100%"),
         ]
+        if columnChrome != nil, controller.hasNestedStack, navBar.children.isEmpty {
+            return contentNode
+        }
         return VNode.element("nav", props: containerProps, children: [navBar, contentArea])
     }
 }

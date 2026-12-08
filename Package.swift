@@ -17,7 +17,7 @@ let package = Package(
         // `import Accessibility` after adding only the `Raven` product.
         .library(
             name: "Raven",
-            targets: ["SwiftUI", "Accessibility", "TipKit"]
+            targets: ["SwiftUI", "Accessibility", "TipKit", "CoreTransferable", "UniformTypeIdentifiers"]
         ),
         // Optional standalone TipKit shim product for apps that depend on TipKit explicitly.
         .library(
@@ -37,7 +37,7 @@ let package = Package(
     ],
     dependencies: [
         // JavaScriptKit for WASM/JavaScript interop
-        .package(url: "https://github.com/swiftwasm/JavaScriptKit.git", exact: "0.19.2"),
+        .package(url: "https://github.com/swiftwasm/JavaScriptKit.git", exact: "0.62.0"),
         // ArgumentParser for CLI
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.5.0"),
         // SwiftSyntax for macro implementations (used by TipKit shims).
@@ -58,12 +58,15 @@ let package = Package(
             path: "Sources/RavenAssetSupport"
         ),
 
+        .target(name: "UniformTypeIdentifiers"),
+        .target(name: "CoreTransferable", dependencies: ["UniformTypeIdentifiers"]),
         // Core Raven library with SwiftUI API (views, modifiers, VDOM, state).
         .target(
             name: "RavenCore",
             dependencies: [
                 "RavenAssetSupport",
                 "RavenPreviewMacros",
+                .target(name: "CoreTransferable", condition: .when(platforms: [.wasi])),
                 .product(name: "JavaScriptKit", package: "JavaScriptKit"),
                 .product(name: "JavaScriptEventLoop", package: "JavaScriptKit")
             ],
@@ -151,9 +154,7 @@ let package = Package(
         .executableTarget(
             name: "RavenCLI",
             dependencies: [
-                "SwiftUI",
                 "RavenAssetSupport",
-                "RavenRuntime",
                 .product(name: "ArgumentParser", package: "swift-argument-parser")
             ],
             path: "Sources/RavenCLI",

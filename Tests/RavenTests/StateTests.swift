@@ -277,4 +277,41 @@ import Testing
         #expect(Binding<Int>.self is any Sendable.Type)
         #expect(Binding<String>.self is any Sendable.Type)
     }
+    @Test func mountedStatePreservesIndependentDeclarationSlotsAndNil() {
+        @MainActor struct Fields {
+            @State var first: Int? = 1
+            @State var second: Int? = 2
+        }
+        let scope = _MountedStateScope()
+        let previousScope = _RenderScheduler.currentMountedState
+        let previousPath = _RenderScheduler.currentComponentPath
+        defer {
+            _RenderScheduler.currentMountedState = previousScope
+            _RenderScheduler.currentComponentPath = previousPath
+        }
+        _RenderScheduler.currentMountedState = scope
+        _RenderScheduler.currentComponentPath = "test.row"
+        scope.beginPass()
+        scope.visit("test.row")
+        let firstPass = Fields()
+        firstPass.$first.wrappedValue = nil
+        firstPass.second = 10
+        scope.endPass()
+
+        scope.beginPass()
+        scope.visit("test.row")
+        let rebuilt = Fields()
+        #expect(rebuilt.first == nil)
+        #expect(rebuilt.second == 10)
+        scope.endPass()
+
+        scope.beginPass()
+        scope.endPass() // The owner is absent for a committed render.
+        scope.beginPass()
+        scope.visit("test.row")
+        let remounted = Fields()
+        #expect(remounted.first == 1)
+        #expect(remounted.second == 2)
+        scope.endPass()
+    }
 }
