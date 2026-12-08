@@ -183,7 +183,7 @@ public struct CanvasPattern: Sendable {
             image.onload = .null
             image.onerror = .null
         }
-        try await withCheckedThrowingContinuation { @MainActor (continuation: CheckedContinuation<Void, Error>) in
+        let _: Void = try await withCheckedThrowingContinuation { @MainActor continuation in
             image.onload = .object(JSOneshotClosure { @MainActor _ in
                 continuation.resume()
                 return .undefined

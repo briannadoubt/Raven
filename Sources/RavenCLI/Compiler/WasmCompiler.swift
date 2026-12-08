@@ -374,23 +374,29 @@ actor WasmCompiler {
         throw CompilationError.wasmFileNotFound(fallback.path)
     }
 
-    /// Detects the executable target name from Package.swift
-    static func detectExecutableTarget(in projectDir: URL) -> String? {
-        let packagePath = projectDir.appendingPathComponent("Package.swift")
-        guard let content = try? String(contentsOf: packagePath, encoding: .utf8) else {
-            return nil
+    /// SwiftPM names the binary after its product, which can differ from its target.
+    static func detectExecutableProduct(in projectDir: URL) throws -> String? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = ["swift", "package", "describe", "--type", "json"]
+        process.currentDirectoryURL = projectDir
+        let output = Pipe()
+        process.standardOutput = output
+        try process.run()
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            throw CompilationError.processError("SwiftPM could not describe the app package.")
         }
-
-        // Look for .executableTarget(name: "TargetName"
-        // Pattern matches both .executableTarget(name: "X" and .executableTarget(\n    name: "X"
-        let pattern = #"\.executableTarget\s*\(\s*name\s*:\s*"([^"]+)""#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]),
-              let match = regex.firstMatch(in: content, range: NSRange(content.startIndex..., in: content)),
-              let range = Range(match.range(at: 1), in: content) else {
-            return nil
+        struct Description: Decodable {
+            struct Product: Decodable {
+                let name: String
+                let type: [String: [String]?]
+            }
+            let products: [Product]
         }
-
-        return String(content[range])
+        let manifest = try JSONDecoder().decode(Description.self, from: data)
+        return manifest.products.first { $0.type.keys.contains("executable") }?.name
     }
 
     /// Finds all Swift source files in a directory
@@ -446,9 +452,12 @@ actor WasmCompiler {
 
         try process.run()
 
-        // Read output asynchronously
+        // SwiftPM can fill stderr while stdout remains open during verbose builds.
+        let stderrReader = Task.detached {
+            stderrPipe.fileHandleForReading.readDataToEndOfFile()
+        }
         let stdoutData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
-        let stderrData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+        let stderrData = await stderrReader.value
 
         process.waitUntilExit()
 
