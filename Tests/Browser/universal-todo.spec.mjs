@@ -20,7 +20,7 @@ test("existing Universal Todo renders and navigates without changing its SwiftUI
     await expect.poll(len).toBe(start + 1);
     expect(page.url()).toBe(location);
     await page.getByRole("button", { name: "Update title" }).click();
-    await expect(page.getByText("Theme proof task ✓")).toBeVisible();
+    await expect(page.getByText("Theme proof task ✓", { exact: true }).filter({ visible: true })).toBeVisible();
 
     await page.goBack();
     await expect(page.getByRole("button", { name: "Theme proof task ✓" })).toBeVisible();
@@ -30,7 +30,7 @@ test("existing Universal Todo renders and navigates without changing its SwiftUI
     await expect(page.getByText("Task details")).toBeHidden();
     await expect.poll(len).toBe(start + 1);
     await page.goForward();
-    await expect(page.getByText("Theme proof task ✓")).toBeVisible();
+    await expect(page.getByText("Theme proof task ✓", { exact: true }).filter({ visible: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("todo-theme.png"), scale: "css" });
 });
 

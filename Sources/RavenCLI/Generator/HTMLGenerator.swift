@@ -110,8 +110,8 @@ struct HTMLGenerator: Sendable {
                     fd_filestat_set_size: () => 0,
                     fd_filestat_set_times: () => 0,
                     fd_pread: () => 0,
-                    fd_prestat_get: () => 0,
-                    fd_prestat_dir_name: () => 0,
+                    fd_prestat_get: () => 8,
+                    fd_prestat_dir_name: () => 8,
                     fd_pwrite: () => 0,
                     fd_read: () => 0,
                     fd_readdir: () => 0,
@@ -170,9 +170,19 @@ struct HTMLGenerator: Sendable {
 
                         const { SwiftRuntime } = JavaScriptKit;
                         const swift = new SwiftRuntime();
-                        const { instance } = await WebAssembly.instantiate(bytes, {
+                        const module = await WebAssembly.compile(bytes);
+                        // JavaScriptKit links optional BridgeJS imports even for plain JSObject clients.
+                        // As in PackageToJS, generated bindings are required if the app calls them.
+                        const bjs = {};
+                        for (const entry of WebAssembly.Module.imports(module)) {
+                            if (entry.module === 'bjs' && entry.kind === 'function') {
+                                bjs[entry.name] = () => { throw new Error(entry.name + ' requires generated BridgeJS bindings'); };
+                            }
+                        }
+                        const instance = await WebAssembly.instantiate(module, {
                             wasi_snapshot_preview1: wasiPolyfill,
-                            javascript_kit: swift.importObjects(),
+                            javascript_kit: swift.wasmImports,
+                            bjs,
                         });
 
                         wasmMemory = instance.exports.memory;
@@ -180,12 +190,7 @@ struct HTMLGenerator: Sendable {
 
                         if (instance.exports._initialize) instance.exports._initialize();
 
-                        // Call the Swift @main entry point (reactor ABI doesn't auto-call main)
-                        if (instance.exports.main) {
-                            instance.exports.main();
-                        } else if (instance.exports.__main_argc_argv) {
-                            instance.exports.__main_argc_argv(0, 0);
-                        }
+                        swift.main();
 
                         document.getElementById('loading').style.display = 'none';
                         document.getElementById('\(escapeHTML(config.mountElementID))').style.display = 'block';

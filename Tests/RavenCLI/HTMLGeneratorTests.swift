@@ -150,7 +150,7 @@ import Foundation
         #expect(html.contains("fd_write"))
         // Should include WASM bootstrap
         #expect(html.contains("WebAssembly.instantiate"))
-        #expect(html.contains("instance.exports.main"))
+        #expect(html.contains("swift.main()"))
     }
 
     @Test func ravenEventHelpers() {

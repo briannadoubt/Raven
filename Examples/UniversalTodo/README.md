@@ -15,6 +15,15 @@ python3 -m http.server 8788 --directory .raven/universal-todo
 
 Open http://localhost:8788/. To deploy, serve the contents of `.raven/universal-todo` from a static HTTPS host with the `application/wasm` MIME type and HTTP compression.
 
+## Develop with hot reload
+
+With the same compiler and SDK, run these commands from the repository root. Open http://localhost:3000/ after the initial build.
+
+```sh
+swift build --product raven
+.build/debug/raven dev --input Examples/UniversalTodo
+```
+
 ## Browser checks
 
 With port 8788 free, run the following after building. Playwright serves the static bundle for each run. It exercises text input, programmatic focus, typed navigation, editing, and browser history at desktop and phone widths. The board name is editable in a sheet and persists across reloads through AppStorage. Tasks live in memory for the current session.
