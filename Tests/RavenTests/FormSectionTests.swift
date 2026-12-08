@@ -164,7 +164,7 @@ import Testing
 
         if case .style(let name, let value) = vnode.props["border"] {
             #expect(name == "border")
-            #expect(value == "1px solid #e0e0e0")
+            #expect(value == "var(--raven-section-border, 1px solid var(--system-separator))")
         } else {
             Issue.record("Section should have border")
         }

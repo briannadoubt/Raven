@@ -334,8 +334,8 @@ import Testing
         }
 
         // Verify padding for icon space
-        if case .style(name: "padding-left", value: let paddingLeft) = input.props["padding-left"] {
-            #expect(paddingLeft == "36px")
+        if case .style(name: "padding", value: let padding) = input.props["padding"] {
+            #expect(padding == "8px 12px 8px 36px")
         } else {
             Issue.record("Input should have padding-left for icon")
         }

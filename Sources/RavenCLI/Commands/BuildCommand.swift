@@ -91,7 +91,7 @@ struct BuildCommand: AsyncParsableCommand {
         // Step 6: Copy Public/ assets to dist/
         currentStep += 1
         print("[\(currentStep)/\(totalSteps)] Copying assets...")
-        try bundleAssets(from: inputPath, to: outputPath)
+        try bundleAssets(from: inputPath, to: outputPath, productWasm: wasmPath.lastPathComponent)
 
         // Step 7: Compile asset catalogs (app + dependencies) into dist/
         currentStep += 1
@@ -210,11 +210,24 @@ struct BuildCommand: AsyncParsableCommand {
         }
     }
 
-    private func bundleAssets(from inputPath: String, to outputPath: String) throws {
+    private func bundleAssets(from inputPath: String, to outputPath: String, productWasm: String) throws {
         let publicPath = resolvePublicDirectory(in: inputPath)
         let bundler = AssetBundler(verbose: verbose)
 
-        let result = try bundler.bundleAssets(from: publicPath, to: outputPath)
+        // The dev server stages its binary beside static assets. Always ship the compiled release.
+        let result = try bundler.bundleAssets(from: publicPath, to: outputPath, excludingRootFiles: ["app.wasm", productWasm])
+        let files = FileManager.default
+        let site = URL(fileURLWithPath: publicPath)
+        if productWasm != "app.wasm",
+           files.fileExists(atPath: site.appendingPathComponent("index.html").path),
+           files.fileExists(atPath: site.appendingPathComponent(productWasm).path) {
+            let dist = URL(fileURLWithPath: outputPath)
+            let primary = dist.appendingPathComponent("app.wasm").path
+            let alias = dist.appendingPathComponent(productWasm).path
+            if !files.contentsEqual(atPath: primary, andPath: alias) {
+                try copyWasmBinary(from: primary, to: alias)
+            }
+        }
 
         if result.filesCopied == 0 {
             if verbose {

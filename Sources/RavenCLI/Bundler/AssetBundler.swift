@@ -36,7 +36,7 @@ struct AssetBundler: Sendable {
     ///   - publicPath: Path to the Public/ directory
     ///   - distPath: Path to the distribution directory
     /// - Returns: BundleResult containing statistics about the operation
-    func bundleAssets(from publicPath: String, to distPath: String) throws -> BundleResult {
+    func bundleAssets(from publicPath: String, to distPath: String, excludingRootFiles: Set<String> = []) throws -> BundleResult {
         let fileManager = FileManager.default
 
         // Check if source exists
@@ -66,6 +66,7 @@ struct AssetBundler: Sendable {
         try copyDirectory(
             from: publicPath,
             to: distPath,
+            excludedNames: excludingRootFiles,
             fileManager: fileManager,
             filesCopied: &filesCopied,
             totalBytes: &totalBytes,
@@ -87,6 +88,7 @@ struct AssetBundler: Sendable {
     private func copyDirectory(
         from sourcePath: String,
         to destPath: String,
+        excludedNames: Set<String> = [],
         fileManager: FileManager,
         filesCopied: inout Int,
         totalBytes: inout Int64,
@@ -95,6 +97,7 @@ struct AssetBundler: Sendable {
         let contents = try fileManager.contentsOfDirectory(atPath: sourcePath)
 
         for item in contents {
+            if excludedNames.contains(item) { continue }
             // Skip hidden files
             if item.hasPrefix(".") {
                 if verbose {
