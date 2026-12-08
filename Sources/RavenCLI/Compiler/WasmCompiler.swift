@@ -386,7 +386,7 @@ actor WasmCompiler {
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {
-            throw CompilationError.processError("SwiftPM could not describe the app package.")
+            throw CompilationError.processError(process.terminationStatus, "SwiftPM could not describe the app package.")
         }
         struct Description: Decodable {
             struct Product: Decodable {
