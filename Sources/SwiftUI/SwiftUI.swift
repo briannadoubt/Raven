@@ -7,4 +7,5 @@
 // - RavenRuntime: WASI runtime bootstrap + DOM renderer + default App.main()
 @_exported import RavenCore
 @_exported import RavenRuntime
-@_exported import Foundation
+@_exported import struct Foundation.Date
+@_exported import struct Foundation.UUID

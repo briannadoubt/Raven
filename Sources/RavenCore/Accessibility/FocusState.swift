@@ -105,6 +105,10 @@ public struct FocusState<Value: Sendable>: DynamicProperty {
         FocusBinding(binding: state.projectedValue)
     }
 
+    internal func setUpdateCallback(_ callback: @escaping @Sendable @MainActor () -> Void) {
+        state.setUpdateCallback(callback)
+    }
+
     public typealias Binding = FocusBinding<Value>
 }
 

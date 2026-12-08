@@ -173,7 +173,8 @@ struct BuildCommand: AsyncParsableCommand {
             sourceDirectory: sourceDir,
             outputDirectory: outputDir,
             optimizationLevel: optimizationLevel,
-            verbose: verbose
+            verbose: verbose,
+            executableTargetName: try WasmCompiler.detectExecutableProduct(in: sourceDir)
         )
 
         let compiler = WasmCompiler(config: config)
