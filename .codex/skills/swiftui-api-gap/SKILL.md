@@ -1,6 +1,6 @@
 ---
 name: swiftui-api-gap
-description: Generate and maintain deterministic SwiftUI-vs-Raven API parity reports and automation. Use when users ask to audit missing SwiftUI components/APIs, refresh coverage reports, reduce report noise, tune matching logic (owner-qualified names, constructors, operators), or update the weekly GitHub Actions PR workflow that publishes Reports/swiftui-api-gap/gap_report.md.
+description: Generate and maintain deterministic SwiftUI-vs-Raven API parity reports and automation. Use when users ask to audit missing SwiftUI components/APIs, refresh coverage reports, reduce report noise, tune matching logic (owner-qualified names, constructors, operators), or update the weekly GitHub Actions workflow that generates Reports/swiftui-api-gap/gap_report.md.
 ---
 
 # SwiftUI API Gap
@@ -47,14 +47,11 @@ Weekly workflow:
 - Runs Monday via cron.
 - Uses macOS runner compatible with Swift/Xcode tooling.
 - Uploads artifact bundle.
-- Opens/updates PR with refreshed report.
+- Adds the report summary to the run page. It does not open a PR; commit a refreshed `gap_report.md` by hand when wanted.
 
 When editing automation:
-1. Keep `Reports/swiftui-api-gap/gap_report.md` in `add-paths` for PR commits.
-2. Keep workflow `permissions` at least:
-   - `contents: write`
-   - `pull-requests: write`
-3. Keep `workflow_dispatch` so maintainers can run immediately.
+1. Keep workflow `permissions` at `contents: read`; the job only produces artifacts.
+2. Keep `workflow_dispatch` so maintainers can run immediately.
 
 ## Matching Rules
 
